@@ -25,12 +25,13 @@ function SearchIcon() {
 export default function Header({
   query,
   onQuery,
-  profile,
+  session,
+  checkingSession,
   myCount,
   showMine,
   onToggleMine,
-  onSaveProfile,
   onSignOut,
+  onSignIn,
   onPost,
 }) {
   return (
@@ -60,12 +61,13 @@ export default function Header({
         </button>
 
         <AccountMenu
-          profile={profile}
+          session={session}
+          checking={checkingSession}
           myCount={myCount}
           showMine={showMine}
           onToggleMine={onToggleMine}
-          onSaveProfile={onSaveProfile}
           onSignOut={onSignOut}
+          onSignIn={onSignIn}
         />
       </div>
     </header>

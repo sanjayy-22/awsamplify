@@ -1,6 +1,6 @@
 # BookBazaar
 
-A friendly marketplace for second-hand books. Search what people nearby are selling, and post your own books with a price and condition in under a minute.
+A friendly marketplace for second-hand books. Search what people nearby are selling, sign in, and post your own books with a price and condition in under a minute.
 
 **Live app:** https://bookbazaar.amplify.app
 
@@ -8,12 +8,13 @@ Built for the [Amplify Your Ideas](https://builder.aws.com/build/hackathons/f699
 
 ## What it does
 
-- Search listings by title, author, seller or description
+- Search public listings by title, author, seller or description
 - Browse book cards with condition, seller, location and how long ago it was listed
 - Sort by newest or by price
+- Create an account and sign in with email and password (Amazon Cognito)
 - Post a book: title, author, price, condition, location and a short description, with inline validation
-- Account menu that remembers your display name and shows only your listings
-- Listings persist in the browser, so a refresh or a new tab keeps them
+- Remove a listing you posted; the database refuses edits to anyone else's
+- Listings are shared: every visitor sees the same table, not a copy in their browser
 
 ## Stack
 
@@ -21,9 +22,11 @@ Built for the [Amplify Your Ideas](https://builder.aws.com/build/hackathons/f699
 |---|---|
 | UI | React 19 |
 | Build | Vite 7 (static output in `dist/`) |
-| Hosting | AWS Amplify Gen 3, `ap-south-1` |
+| Hosting | AWS Amplify Gen 3, `ap-south-1`, deployed from GitHub on push |
+| Sign-in | Amazon Cognito (email + password), managed by the backend |
+| Data | Amplify Gen 3 managed PostgreSQL (Aurora) behind the Data API |
+| Authorization | Postgres row level security, owner-based policies |
 | Styling | Plain CSS with design tokens, no UI framework |
-| Storage | `localStorage` (see Limitations) |
 
 The palette is defined once as CSS custom properties in `src/styles.css`:
 
@@ -39,37 +42,91 @@ The palette is defined once as CSS custom properties in `src/styles.css`:
 | `--success` | `#2E7D5B` | "Listed" badge |
 | `--error` | `#C2410C` | form validation messages |
 
+## Backend
+
+The backend is declared in `amplify.jsonc` and built from SQL migrations in `migrations/`. The app's publishable key ships to the browser, so access is decided by Postgres, not by React:
+
+```sql
+-- migrations/20261209152521_create_books_table.sql (abridged)
+create table public.books (
+  id          bigint generated always as identity primary key,
+  owner_id    text not null default auth.uid() references auth."user"(id) on delete cascade,
+  seller_name text not null,
+  title       text not null,
+  author      text not null,
+  price       integer not null check (price > 0),
+  condition   text not null default 'Good',
+  location    text,
+  description text,
+  created_at  timestamptz not null default now()
+);
+
+alter table public.books enable row level security;
+
+create policy "books_select_all" on public.books for select
+  to anon, authenticated using (true);                 -- anyone can browse
+create policy "books_insert_own" on public.books for insert
+  to authenticated with check ((select auth.uid()) = owner_id);
+create policy "books_update_own" on public.books for update
+  to authenticated using ((select auth.uid()) = owner_id)
+  with check ((select auth.uid()) = owner_id);
+create policy "books_delete_own" on public.books for delete
+  to authenticated using ((select auth.uid()) = owner_id);
+
+grant select on public.books to anon, authenticated;
+grant insert, update, delete on public.books to authenticated;
+```
+
+What that means in practice:
+
+- A signed-out visitor can read every listing.
+- A signed-in seller can create a row, and the database stamps `owner_id` from their JWT - the browser cannot choose it.
+- Updating or deleting someone else's row returns no rows and changes nothing.
+- `seller_name` is a display name; `owner_id` is the identity that the policies check.
+
+The browser talks to the Data API through `@aws-amplifygen3/backend-client-js`. The backend URL and publishable key are inlined at build time from `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY`, which every Amplify deployment of a backend app receives (see the `define` block in `vite.config.js`).
+
 ## Run it locally
 
-Requires Node.js 22.12 or later.
+Requires Node.js 22.12 or later and Docker running, because the backend is a local PostgreSQL stack.
 
 ```bash
 npm install
-npm run dev
+aws amplifygen3 local run
 ```
 
-Then open the URL Vite prints, usually http://localhost:5173.
+`local run` starts the local backend (Postgres, sign-in, Data API), applies the migrations, sets `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY` for the dev server, and serves the site. Open the URL it prints, usually http://localhost:5173.
+
+Auth email in local development goes to the bundled Mailpit inbox rather than a real address.
+
+To build the frontend only:
 
 ```bash
 npm run build     # production build into dist/
-npm run preview   # serve the production build locally
 ```
+
+Without `local run`, a plain `npm run dev` has no backend URL and the page shows a connection error by design.
 
 ## Project structure
 
 ```
 index.html
-amplify.jsonc              Amplify Gen 3 app config and build commands
+amplify.jsonc              app config: name, deploy pipeline, backend auth
+migrations/                every table, grant, RLS policy and index
 src/
-  App.jsx                  page state: search, sort, listings, account
+  App.jsx                  page state: session, listings, search, sort
   components/
     Header.jsx             brand, search field, sell button, account
-    AccountMenu.jsx        display name and "my listings"
-    BookCard.jsx           one listing
+    AccountMenu.jsx        signed-in menu and "my listings"
+    SignInModal.jsx        sign in and create account
+    BookCard.jsx           one listing, with "remove" for its owner
     PostBookModal.jsx      post form with validation
-  data/seed.js             nine sample listings and condition options
-  lib/format.js            price, relative time, deterministic cover art
-  lib/storage.js           localStorage load/save helpers
+  data/seed.js             condition options
+  lib/
+    backend.js             one memoized Data API/auth client
+    auth.js                session, sign in, sign up, error messages
+    books.js               list, create and delete listings
+    format.js              price, relative time, deterministic cover art
   styles.css               design tokens and all component styles
 docs/
   hackathon-evidence.md    Agent Toolkit skill install and deployment proof
@@ -77,20 +134,21 @@ docs/
 
 ## Deploy
 
-The app is configured for AWS Amplify Gen 3. With AWS CLI v2.43 or later and a signed-in profile:
+Pushing to `main` deploys production from GitHub. The CLI can also deploy the working tree:
 
 ```bash
 aws amplifygen3 deploy                 # preview environment
 aws amplifygen3 deploy -e production   # production
 ```
 
-`amplify.jsonc` sets the pipeline: `npm ci` install, `npm run build`, publish `dist`.
+`amplify.jsonc` sets the pipeline: `npm ci` install, `npm run build`, publish `dist`. A deployment applies any migration that has not run yet, so schema changes ship with the code that needs them.
 
-## Limitations
+## Limitations and next steps
 
-Listings and the display name are stored in `localStorage`, so each browser has its own list. Two visitors never see each other's books, and there is no real sign-in. This is deliberate for the first hosting-only deploy.
-
-Next step is Amazon Cognito for accounts plus a shared DynamoDB table for listings, so a posted book appears for everyone and only its owner can edit it.
+- No email verification: sign-up signs the user in immediately (the backend default). Before a real launch, set `backend.auth.emailAndPassword.requireEmailVerification` to `true`.
+- No book cover images, messaging, or payments. `condition`, `location` and `description` are plain columns, so adding images means a storage bucket and an `image_url` column.
+- Search and sort run in the browser over the fetched rows. Fine at hackathon scale; a larger catalogue would move them into Postgres (`ilike`, indexes, paging).
+- Auth email uses the platform's shared sender, which is capped per day; a launch would move to the app's own SMTP via SES.
 
 ## License
 

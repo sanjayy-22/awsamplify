@@ -6,7 +6,6 @@ const EMPTY = {
   author: "",
   price: "",
   condition: "Good",
-  seller: "",
   location: "",
   description: "",
 };
@@ -26,26 +25,28 @@ function validate(form) {
     errors.price = "That price looks too high. Keep it under 10,00,000.";
   }
 
-  if (form.seller.trim().length < 2) errors.seller = "Add your name so buyers can reach you.";
   if (form.description.length > 500) errors.description = "Keep the description under 500 characters.";
 
   return errors;
 }
 
-export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }) {
+export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
   const titleRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
 
-    setForm({ ...EMPTY, seller: defaultSeller || "" });
+    setForm(EMPTY);
     setErrors({});
+    setFormError("");
+    setBusy(false);
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
     const timer = window.setTimeout(() => titleRef.current?.focus(), 40);
 
     function onKeyDown(event) {
@@ -58,7 +59,7 @@ export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, defaultSeller, onClose]);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -70,7 +71,7 @@ export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }
     };
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     const found = validate(form);
     setErrors(found);
@@ -80,16 +81,23 @@ export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }
       return;
     }
 
-    onSubmit({
-      title: form.title.trim(),
-      author: form.author.trim(),
-      price: Number(form.price),
-      condition: form.condition,
-      seller: form.seller.trim(),
-      location: form.location.trim(),
-      description: form.description.trim(),
-    });
-    onClose();
+    setBusy(true);
+    setFormError("");
+    try {
+      await onSubmit({
+        title: form.title.trim(),
+        author: form.author.trim(),
+        price: Number(form.price),
+        condition: form.condition,
+        location: form.location.trim(),
+        description: form.description.trim(),
+      });
+      onClose();
+    } catch (err) {
+      setFormError(err.message || "Could not publish the listing.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -103,7 +111,7 @@ export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }
         <div className="modal-head">
           <div>
             <h2 id="post-title">Post a book for sale</h2>
-            <p className="modal-sub">Listings are saved in this browser for this demo.</p>
+            <p className="modal-sub">Listed as {sellerName}. Buyers will see your name.</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -187,20 +195,6 @@ export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }
             </div>
           </div>
 
-          <div className={errors.seller ? "field field-error" : "field"}>
-            <label htmlFor="field-seller">Your name</label>
-            <input
-              id="field-seller"
-              value={form.seller}
-              onChange={update("seller")}
-              placeholder="Sanjay"
-              maxLength={40}
-              aria-invalid={Boolean(errors.seller)}
-              required
-            />
-            {errors.seller && <p className="error-text">{errors.seller}</p>}
-          </div>
-
           <div className={errors.description ? "field field-error" : "field"}>
             <label htmlFor="field-description">Description (optional)</label>
             <textarea
@@ -214,12 +208,18 @@ export default function PostBookModal({ open, onClose, onSubmit, defaultSeller }
             {errors.description && <p className="error-text">{errors.description}</p>}
           </div>
 
+          {formError && (
+            <p className="auth-error" role="alert">
+              {formError}
+            </p>
+          )}
+
           <div className="modal-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
-              Publish listing
+            <button type="submit" className="btn-primary" disabled={busy}>
+              {busy ? "Publishing..." : "Publish listing"}
             </button>
           </div>
         </form>

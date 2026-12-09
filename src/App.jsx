@@ -1,51 +1,74 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Header from "./components/Header.jsx";
 import BookCard from "./components/BookCard.jsx";
 import PostBookModal from "./components/PostBookModal.jsx";
-import { seedListings } from "./data/seed.js";
-import {
-  clearProfile,
-  loadListings,
-  loadProfile,
-  saveListings,
-  saveProfile,
-} from "./lib/storage.js";
-
-function newId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `listing-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-}
+import SignInModal from "./components/SignInModal.jsx";
+import { getSession, signOut } from "./lib/auth.js";
+import { createBook, deleteBook, listBooks } from "./lib/books.js";
 
 export default function App() {
-  const [listings, setListings] = useState(() => loadListings(seedListings));
-  const [profile, setProfile] = useState(() => loadProfile());
+  const [session, setSession] = useState(undefined);
+  const [books, setBooks] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [statusError, setStatusError] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("newest");
   const [showMine, setShowMine] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [postOpen, setPostOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const [signInNote, setSignInNote] = useState("");
+  const [pendingPost, setPendingPost] = useState(false);
   const [toast, setToast] = useState("");
+  const [toastKind, setToastKind] = useState("ok");
+
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const rows = await listBooks();
+      setBooks(rows);
+      setStatus("ready");
+    } catch (err) {
+      setStatusError(err.message || "Could not load the listings.");
+      setStatus("error");
+    }
+  }, []);
 
   useEffect(() => {
-    saveListings(listings);
-  }, [listings]);
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const current = await getSession();
+        if (!cancelled) setSession(current);
+      } catch {
+        if (!cancelled) setSession(null);
+      }
+      if (!cancelled) await load();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [load]);
 
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = window.setTimeout(() => setToast(""), 3200);
+    const timer = window.setTimeout(() => setToast(""), 3600);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const mineCount = listings.filter((listing) => listing.mine).length;
+  const userId = session?.user?.id;
+  const sellerName =
+    session?.user?.name || session?.user?.email?.split("@")[0] || "Reader";
+  const myCount = books.filter((book) => book.ownerId === userId).length;
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
 
-    const rows = listings.filter((listing) => {
-      if (showMine && !listing.mine) return false;
+    const rows = books.filter((book) => {
+      if (showMine && book.ownerId !== userId) return false;
       if (!needle) return true;
-      return [listing.title, listing.author, listing.seller, listing.description]
+      return [book.title, book.author, book.seller, book.description]
         .join(" ")
         .toLowerCase()
         .includes(needle);
@@ -57,40 +80,63 @@ export default function App() {
     else sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     return sorted;
-  }, [listings, query, sort, showMine]);
+  }, [books, query, sort, showMine, userId]);
 
-  function handleSaveProfile(name) {
-    const next = { name };
-    saveProfile(next);
-    setProfile(next);
-    setToast(`Signed in as ${name}`);
+  function startPost() {
+    if (!session) {
+      setSignInNote("Sign in to post your book.");
+      setPendingPost(true);
+      setSignInOpen(true);
+      return;
+    }
+    setPostOpen(true);
   }
 
-  function handleSignOut() {
-    clearProfile();
-    setProfile(null);
+  function handleSignedIn(nextSession) {
+    setSession(nextSession);
+    setSignInOpen(false);
+    setToast(`Signed in as ${nextSession?.user?.email || nextSession?.user?.name || "you"}`);
+    setToastKind("ok");
+    if (pendingPost) {
+      setPendingPost(false);
+      setPostOpen(true);
+    }
+  }
+
+  function closeSignIn() {
+    setSignInOpen(false);
+    setPendingPost(false);
+    setSignInNote("");
+  }
+
+  async function handleSignOut() {
+    await signOut();
+    setSession(null);
     setShowMine(false);
     setToast("Signed out");
+    setToastKind("ok");
   }
 
-  function handlePost(fields) {
-    const listing = {
-      ...fields,
-      id: newId(),
-      mine: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    setListings((prev) => [listing, ...prev]);
+  async function handlePost(fields) {
+    const row = await createBook(fields, sellerName);
+    setBooks((prev) => [row, ...prev]);
     setShowMine(false);
     setQuery("");
     setSort("newest");
-    setToast(`"${listing.title}" is listed.`);
+    setToast(`"${row.title}" is listed.`);
+    setToastKind("ok");
+  }
 
-    if (!profile) {
-      const next = { name: fields.seller };
-      saveProfile(next);
-      setProfile(next);
+  async function handleRemove(id) {
+    if (!window.confirm("Remove this listing? Buyers will no longer see it.")) return;
+    try {
+      await deleteBook(id);
+      setBooks((prev) => prev.filter((book) => book.id !== id));
+      setToast("Listing removed.");
+      setToastKind("ok");
+    } catch (err) {
+      setToast(err.message);
+      setToastKind("error");
     }
   }
 
@@ -103,25 +149,33 @@ export default function App() {
     query ? ` for "${query}"` : ""
   }${showMine ? " \u00B7 your listings" : ""}`;
 
+  const mineEmpty = showMine && myCount === 0;
+
   return (
     <>
       <Header
         query={query}
         onQuery={setQuery}
-        profile={profile}
-        myCount={mineCount}
+        session={session}
+        checkingSession={session === undefined}
+        myCount={myCount}
         showMine={showMine}
         onToggleMine={() => setShowMine((value) => !value)}
-        onSaveProfile={handleSaveProfile}
         onSignOut={handleSignOut}
-        onPost={() => setModalOpen(true)}
+        onSignIn={() => {
+          setSignInNote("");
+          setSignInOpen(true);
+        }}
+        onPost={startPost}
       />
 
       <main className="main">
         <div className="toolbar">
           <div>
             <h1 className="page-title">Books for sale</h1>
-            <p className="page-sub">{subtitle}</p>
+            <p className="page-sub">
+              {status === "ready" ? subtitle : "Loading listings"}
+            </p>
           </div>
 
           <label className="sort">
@@ -134,27 +188,60 @@ export default function App() {
           </label>
         </div>
 
-        {visible.length > 0 ? (
+        {status === "loading" && <div className="loading">Loading listings...</div>}
+
+        {status === "error" && (
+          <div className="empty">
+            <h2>Could not load the listings</h2>
+            <p>{statusError}</p>
+            <button type="button" className="btn-ghost" onClick={load}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {status === "ready" && visible.length > 0 && (
           <div className="grid">
             {visible.map((listing) => (
-              <BookCard key={listing.id} listing={listing} />
+              <BookCard
+                key={listing.id}
+                listing={listing}
+                canManage={listing.ownerId === userId}
+                onRemove={handleRemove}
+              />
             ))}
           </div>
-        ) : (
+        )}
+
+        {status === "ready" && visible.length === 0 && (
           <div className="empty">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" stroke="#6B645C" strokeWidth="1.6" />
               <path d="m16 16 4.5 4.5" stroke="#6B645C" strokeWidth="1.6" strokeLinecap="round" />
             </svg>
-            <h2>{showMine ? "You have not listed a book yet" : "No books match that search"}</h2>
+            <h2>
+              {mineEmpty
+                ? "You have not listed a book yet"
+                : query
+                  ? "No books match that search"
+                  : "No books listed yet"}
+            </h2>
             <p>
-              {showMine
+              {mineEmpty
                 ? "Post your first book and it will show up here."
-                : "Try a different title or author, or clear the search."}
+                : query
+                  ? "Try a different title or author, or clear the search."
+                  : "Be the first to sell a book on BookBazaar."}
             </p>
-            <button type="button" className="btn-ghost" onClick={clearFilters}>
-              {showMine ? "Show all listings" : "Clear search"}
-            </button>
+            {query || showMine ? (
+              <button type="button" className="btn-ghost" onClick={clearFilters}>
+                {showMine ? "Show all listings" : "Clear search"}
+              </button>
+            ) : (
+              <button type="button" className="btn-primary" onClick={startPost}>
+                Post the first book
+              </button>
+            )}
           </div>
         )}
       </main>
@@ -162,7 +249,7 @@ export default function App() {
       <button
         type="button"
         className="fab"
-        onClick={() => setModalOpen(true)}
+        onClick={startPost}
         aria-label="Post a book for sale"
         data-label="Post a book for sale"
       >
@@ -172,14 +259,24 @@ export default function App() {
       </button>
 
       <PostBookModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        open={postOpen}
+        onClose={() => setPostOpen(false)}
         onSubmit={handlePost}
-        defaultSeller={profile?.name || ""}
+        sellerName={sellerName}
+      />
+
+      <SignInModal
+        open={signInOpen}
+        onClose={closeSignIn}
+        onSignedIn={handleSignedIn}
+        note={signInNote}
       />
 
       {toast && (
-        <div className="toast" role="status">
+        <div
+          className={toastKind === "error" ? "toast toast-error" : "toast"}
+          role="status"
+        >
           {toast}
         </div>
       )}

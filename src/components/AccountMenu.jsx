@@ -15,15 +15,15 @@ function UserIcon() {
 }
 
 export default function AccountMenu({
-  profile,
+  session,
+  checking,
   myCount,
   showMine,
   onToggleMine,
-  onSaveProfile,
   onSignOut,
+  onSignIn,
 }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
   const popRef = useRef(null);
   const buttonRef = useRef(null);
 
@@ -55,15 +55,25 @@ export default function AccountMenu({
     };
   }, [open]);
 
-  const initial = profile?.name?.trim()?.charAt(0)?.toUpperCase();
+  const label = session?.user?.name || session?.user?.email || "Account";
+  const initial = label.trim().charAt(0).toUpperCase();
 
-  function handleSave(event) {
-    event.preventDefault();
-    const clean = name.trim();
-    if (clean.length < 2) return;
-    onSaveProfile(clean);
-    setName("");
-    setOpen(false);
+  if (!session) {
+    return (
+      <div className="account">
+        <button
+          type="button"
+          className="account-btn"
+          onClick={onSignIn}
+          disabled={checking}
+        >
+          <span className="avatar avatar-empty">
+            <UserIcon />
+          </span>
+          <span className="account-label">{checking ? "Checking..." : "Sign in"}</span>
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -76,59 +86,36 @@ export default function AccountMenu({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className={initial ? "avatar" : "avatar avatar-empty"}>{initial || <UserIcon />}</span>
-        <span className="account-label">{profile ? profile.name : "Account"}</span>
+        <span className="avatar">{initial}</span>
+        <span className="account-label">{label}</span>
       </button>
 
       {open && (
         <div className="account-pop" ref={popRef} role="menu" aria-label="Account menu">
-          {profile ? (
-            <>
-              <p className="pop-hello">Signed in as</p>
-              <p className="pop-name">{profile.name}</p>
-              <button
-                type="button"
-                role="menuitem"
-                className="pop-item"
-                onClick={() => {
-                  onToggleMine();
-                  setOpen(false);
-                }}
-              >
-                {showMine ? "Show all listings" : `My listings (${myCount})`}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="pop-item pop-item-quiet"
-                onClick={() => {
-                  onSignOut();
-                  setOpen(false);
-                }}
-              >
-                Sign out
-              </button>
-            </>
-          ) : (
-            <form onSubmit={handleSave}>
-              <p className="pop-hello">Your account</p>
-              <p className="pop-hint">Add your name so buyers know who is selling.</p>
-              <label className="pop-label" htmlFor="account-name">
-                Display name
-              </label>
-              <input
-                id="account-name"
-                className="pop-input"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                placeholder="e.g. Sanjay"
-                maxLength={40}
-              />
-              <button type="submit" className="btn-primary pop-save" disabled={name.trim().length < 2}>
-                Save name
-              </button>
-            </form>
-          )}
+          <p className="pop-hello">Signed in as</p>
+          <p className="pop-name">{session.user.email || label}</p>
+          <button
+            type="button"
+            role="menuitem"
+            className="pop-item"
+            onClick={() => {
+              onToggleMine();
+              setOpen(false);
+            }}
+          >
+            {showMine ? "Show all listings" : `My listings (${myCount})`}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="pop-item pop-item-quiet"
+            onClick={() => {
+              onSignOut();
+              setOpen(false);
+            }}
+          >
+            Sign out
+          </button>
         </div>
       )}
     </div>

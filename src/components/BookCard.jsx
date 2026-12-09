@@ -1,12 +1,14 @@
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
 
-export default function BookCard({ listing }) {
-  const { title, author, price, condition, seller, location, createdAt, mine } = listing;
+export default function BookCard({ listing, canManage, onRemove }) {
+  const { title, author, price, condition, seller, location, createdAt } = listing;
 
   return (
     <article className="card">
       <div className="cover" style={coverStyle(title)}>
-        <span className={mine ? "badge badge-mine" : "badge"}>{mine ? "Yours" : "Listed"}</span>
+        <span className={canManage ? "badge badge-mine" : "badge"}>
+          {canManage ? "Yours" : "Listed"}
+        </span>
         <div className="cover-inner">
           <h3 className="cover-title">{title}</h3>
           <p className="cover-author">{author}</p>
@@ -29,6 +31,12 @@ export default function BookCard({ listing }) {
           </span>
           <span>{timeAgo(createdAt)}</span>
         </div>
+
+        {canManage && (
+          <button type="button" className="card-remove" onClick={() => onRemove(listing.id)}>
+            Remove listing
+          </button>
+        )}
       </div>
     </article>
   );
