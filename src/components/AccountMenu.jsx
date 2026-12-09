@@ -66,6 +66,7 @@ export default function AccountMenu({
           className="account-btn"
           onClick={onSignIn}
           disabled={checking}
+          aria-label={checking ? "Checking sign-in" : "Sign in"}
         >
           <span className="avatar avatar-empty">
             <UserIcon />
@@ -84,6 +85,7 @@ export default function AccountMenu({
         className="account-btn"
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={`Account menu for ${label}`}
         onClick={() => setOpen((value) => !value)}
       >
         <span className="avatar">{initial}</span>
