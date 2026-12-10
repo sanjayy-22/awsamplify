@@ -114,7 +114,17 @@ Atomic Habits, Like new, asking INR 380
   fair:    INR 357
 ```
 
-Gemini's answer is shown with its own source label, and is validated the same way before display.
+Gemini's answer is shown with its own source label, and is validated the same way before display. A verified answer, produced by a visitor's own key:
+
+```
+The Hobbit, Good, asking INR 350
+  verdict: Fair price
+  range:   INR 250 - 350
+  fair:    INR 300
+  reason:  Given the 'Good' condition, an asking price of INR 350 aligns well
+           with comparable 'Good' condition books like The God of Small Things
+           at INR 320 and Midnight's Children at INR 300.
+```
 
 ### Why no LLM in the first version
 
