@@ -3,6 +3,7 @@ import Header from "./components/Header.jsx";
 import BookCard from "./components/BookCard.jsx";
 import PostBookModal from "./components/PostBookModal.jsx";
 import SignInModal from "./components/SignInModal.jsx";
+import PriceCheckModal from "./components/PriceCheckModal.jsx";
 import { getSession, signOut } from "./lib/auth.js";
 import { createBook, deleteBook, listBooks } from "./lib/books.js";
 
@@ -15,6 +16,7 @@ export default function App() {
   const [sort, setSort] = useState("newest");
   const [showMine, setShowMine] = useState(false);
   const [postOpen, setPostOpen] = useState(false);
+  const [selected, setSelected] = useState(null);
   const [signInOpen, setSignInOpen] = useState(false);
   const [signInNote, setSignInNote] = useState("");
   const [pendingPost, setPendingPost] = useState(false);
@@ -208,6 +210,7 @@ export default function App() {
                 listing={listing}
                 canManage={listing.ownerId === userId}
                 onRemove={handleRemove}
+                onOpen={setSelected}
               />
             ))}
           </div>
@@ -271,6 +274,14 @@ export default function App() {
         onSignedIn={handleSignedIn}
         note={signInNote}
       />
+
+      {selected && (
+        <PriceCheckModal
+          listing={selected}
+          listings={books}
+          onClose={() => setSelected(null)}
+        />
+      )}
 
       {toast && (
         <div

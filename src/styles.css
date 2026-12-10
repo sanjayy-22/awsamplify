@@ -803,6 +803,183 @@ a {
   }
 }
 
+/* ---------- Details and price check ---------- */
+
+.btn-small {
+  padding: 8px 12px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.card-actions .card-remove {
+  margin-top: 0;
+}
+
+.modal-details {
+  max-width: 580px;
+}
+
+.details-top {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.details-cover {
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-end;
+  position: relative;
+  overflow: hidden;
+}
+
+.details-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.08));
+}
+
+.details-cover-title {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.25;
+  color: #fbf7ee;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.details-facts {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.details-price {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.details-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.details-muted {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.details-desc {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.ai-panel {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fdfbf7;
+}
+
+.ai-panel-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
+.ai-panel-sub {
+  margin: 3px 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ai-button {
+  width: 100%;
+}
+
+.ai-result {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ai-result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ai-verdict {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ai-good .ai-verdict {
+  color: var(--success);
+}
+
+.ai-warn .ai-verdict {
+  color: #a86612;
+}
+
+.ai-bad .ai-verdict {
+  color: var(--error);
+}
+
+.ai-muted .ai-verdict {
+  color: var(--muted);
+}
+
+.ai-range {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ai-reason {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.ai-fair {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ai-fair strong {
+  color: var(--primary);
+}
+
 /* ---------- Auth and transient states ---------- */
 
 .modal-sm {

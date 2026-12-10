@@ -1,6 +1,6 @@
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
 
-export default function BookCard({ listing, canManage, onRemove }) {
+export default function BookCard({ listing, canManage, onRemove, onOpen }) {
   const { title, author, price, condition, seller, location, createdAt } = listing;
 
   return (
@@ -32,11 +32,16 @@ export default function BookCard({ listing, canManage, onRemove }) {
           <span>{timeAgo(createdAt)}</span>
         </div>
 
-        {canManage && (
-          <button type="button" className="card-remove" onClick={() => onRemove(listing.id)}>
-            Remove listing
+        <div className="card-actions">
+          <button type="button" className="btn-ghost btn-small" onClick={() => onOpen(listing)}>
+            View &amp; check price
           </button>
-        )}
+          {canManage && (
+            <button type="button" className="card-remove" onClick={() => onRemove(listing.id)}>
+              Remove
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );
