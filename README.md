@@ -13,6 +13,7 @@ Built for the [Amplify Your Ideas](https://builder.aws.com/build/hackathons/f699
 - Sort by newest or by price
 - Create an account and sign in with email and password (Amazon Cognito)
 - Post a book: title, author, price, condition, location and a short description, with inline validation
+- Open any listing and ask **"Is this a fair price?"** - a verdict (Bargain / Fair / A little high / Overpriced) with a suggested range, computed from comparable listings and adjusted for condition
 - Remove a listing you posted; the database refuses edits to anyone else's
 - Listings are shared: every visitor sees the same table, not a copy in their browser
 
@@ -85,6 +86,33 @@ What that means in practice:
 - `seller_name` is a display name; `owner_id` is the identity that the policies check.
 
 The browser talks to the Data API through `@aws-amplifygen3/backend-client-js`. The backend URL and publishable key are inlined at build time from `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY`, which every Amplify deployment of a backend app receives (see the `define` block in `vite.config.js`).
+
+## Fair-price check: what it is and what it is not
+
+Opening a listing shows a **"Check the fair price"** button. The answer is computed in `src/lib/price.js`:
+
+1. Build a comparable set: other listings with the same title (2 or more), else the same author, else the whole catalogue.
+2. Take the median asking price, then adjust for condition (`Like new` x1.15, `Good` x1.0, `Well read` x0.8).
+3. A fair band of +/-15% around that figure, and a verdict by comparing the asking price to the band.
+
+It is deliberately **arithmetic, not a language model**: every number can be traced to listings a visitor can see, it costs nothing per click, and it cannot invent a price. The UI says "compared with the other listings on BookBazaar", never "AI".
+
+### Why no LLM in the first version
+
+Amazon Bedrock is the intended home for this feature (no API key, IAM role, `bedrock` integration in Amplify Gen 3), but this project's account refuses every invocation at the service level:
+
+```
+converse      -> ValidationException: Operation not allowed
+invoke-model  -> ValidationException: Operation not allowed
+```
+
+Verified at `root`, in `ap-south-1` and `us-east-1`, for chat models and embeddings, with CloudTrail recording `errorCode: ValidationException` (not IAM `AccessDenied`). The model-access page is retired and models are meant to enable on first invoke, so this is an account/plan gate, not a code or policy mistake.
+
+The upgrade path is a single function: send the same comparable set to a model and let it write the explanation, keeping the arithmetic as a guardrail so the model cannot return a number that contradicts the data. That needs either Bedrock invocations enabled on the account, or another provider's key held server-side in a Node route.
+
+## Seeding demo listings
+
+`scripts/seed-demo.mjs` signs in as one account and inserts a handful of listings, skipping titles that already exist. It reads `AMPLIFY_BACKEND_URL`, `AMPLIFY_BACKEND_PUBLISHABLE_KEY`, `SEED_EMAIL`, `SEED_PASSWORD` and `SEED_NAME` from the environment. Point it at the local stack with `http://localhost:3001` and `hpk_v1.local`, or at a deployment using the variables from `aws amplifygen3 deployment get --output json`. Never run it against production without the owner's go-ahead.
 
 ## Run it locally
 
