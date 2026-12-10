@@ -813,10 +813,21 @@ a {
 
 .card-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   margin-top: 10px;
+}
+
+.card-actions .btn-small {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.card-actions .card-remove {
+  margin-top: 0;
+  align-self: flex-end;
+  font-size: 11px;
 }
 
 .card-actions .card-remove {

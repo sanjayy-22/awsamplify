@@ -33,8 +33,13 @@ export default function BookCard({ listing, canManage, onRemove, onOpen }) {
         </div>
 
         <div className="card-actions">
-          <button type="button" className="btn-ghost btn-small" onClick={() => onOpen(listing)}>
-            View &amp; check price
+          <button
+            type="button"
+            className="btn-ghost btn-small"
+            onClick={() => onOpen(listing)}
+            aria-label={`Open ${title} and check the fair price`}
+          >
+            Check price
           </button>
           {canManage && (
             <button type="button" className="card-remove" onClick={() => onRemove(listing.id)}>
