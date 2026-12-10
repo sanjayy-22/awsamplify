@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
 import { estimatePrice } from "../lib/price.js";
+import {
+  clearGeminiKey,
+  loadGeminiKey,
+  recommendWithGemini,
+  saveGeminiKey,
+} from "../lib/gemini.js";
 
 export default function PriceCheckModal({ listing, listings, onClose }) {
+  const [key, setKey] = useState(() => loadGeminiKey());
+  const [keyDraft, setKeyDraft] = useState(() => loadGeminiKey());
+  const [editingKey, setEditingKey] = useState(() => !loadGeminiKey());
   const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -21,6 +32,43 @@ export default function PriceCheckModal({ listing, listings, onClose }) {
   }, [onClose]);
 
   const { title, author, price, condition, seller, location, description, createdAt } = listing;
+
+  async function askGemini() {
+    setBusy(true);
+    setError("");
+    try {
+      setResult(await recommendWithGemini({ key, listing, listings }));
+    } catch (err) {
+      setError(err.message || "Gemini could not answer. Try the local estimate.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function estimateLocally() {
+    setError("");
+    setResult({ ...estimatePrice(listing, listings), source: "local" });
+  }
+
+  function handleSaveKey(event) {
+    event.preventDefault();
+    const clean = keyDraft.trim();
+    if (!clean) return;
+    saveGeminiKey(clean);
+    setKey(clean);
+    setEditingKey(false);
+    setResult(null);
+    setError("");
+  }
+
+  function handleForgetKey() {
+    clearGeminiKey();
+    setKey("");
+    setKeyDraft("");
+    setEditingKey(true);
+    setResult(null);
+    setError("");
+  }
 
   return (
     <div
@@ -69,23 +117,76 @@ export default function PriceCheckModal({ listing, listings, onClose }) {
           <div className="ai-panel-head">
             <h3>Is this a fair price?</h3>
             <p className="ai-panel-sub">
-              Compared with the other {listings.length - 1} listings on BookBazaar, adjusted for
-              condition.
+              Gemini judges the asking price against the other listings. Your key stays in this
+              browser and is sent only to Google.
             </p>
           </div>
 
-          {!result && (
-            <button
-              type="button"
-              className="btn-primary ai-button"
-              onClick={() => setResult(estimatePrice(listing, listings))}
-            >
-              Check the fair price
-            </button>
+          {editingKey ? (
+            <form className="ai-key-form" onSubmit={handleSaveKey}>
+              <label htmlFor="gemini-key">Your Gemini API key</label>
+              <input
+                id="gemini-key"
+                type="password"
+                value={keyDraft}
+                onChange={(event) => setKeyDraft(event.target.value)}
+                placeholder="AIza..."
+                autoComplete="off"
+                spellCheck="false"
+              />
+              <div className="ai-key-actions">
+                <button type="submit" className="btn-primary" disabled={!keyDraft.trim()}>
+                  Save key
+                </button>
+                {key && (
+                  <>
+                    <button type="button" className="btn-ghost" onClick={() => setEditingKey(false)}>
+                      Cancel
+                    </button>
+                    <button type="button" className="link-btn" onClick={handleForgetKey}>
+                      Forget key
+                    </button>
+                  </>
+                )}
+              </div>
+              <p className="ai-hint">
+                Free key at{" "}
+                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                  aistudio.google.com/apikey
+                </a>
+                . It is stored in this browser only, and every price check sends it to Google with
+                the book details and comparable prices.
+              </p>
+            </form>
+          ) : (
+            <div className="ai-actions">
+              <button type="button" className="btn-primary" onClick={askGemini} disabled={busy}>
+                {busy ? "Asking Gemini..." : "Ask Gemini"}
+              </button>
+              <button type="button" className="btn-ghost" onClick={estimateLocally} disabled={busy}>
+                Estimate locally
+              </button>
+              <button
+                type="button"
+                className="link-btn ai-key-link"
+                onClick={() => {
+                  setKeyDraft(key);
+                  setEditingKey(true);
+                }}
+              >
+                Change key
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <p className="auth-error" role="alert">
+              {error}
+            </p>
           )}
 
           {result && (
-            <div className={`ai-result ai-${result.tone}`} role="status">
+            <div className={`ai-result ai-${result.tone} ai-spaced`} role="status">
               <div className="ai-result-head">
                 <span className="ai-verdict">{result.verdict}</span>
                 {result.low && (
@@ -100,6 +201,11 @@ export default function PriceCheckModal({ listing, listings, onClose }) {
                   Suggested fair price: <strong>{formatPrice(result.fair)}</strong>
                 </p>
               )}
+              <p className="ai-source">
+                {result.source === "gemini"
+                  ? "From Gemini, using your own API key"
+                  : "Local estimate from comparable listings, no model involved"}
+              </p>
             </div>
           )}
         </div>

@@ -95,7 +95,26 @@ Opening a listing shows a **"Check the fair price"** button. The answer is compu
 2. Take the median asking price, then adjust for condition (`Like new` x1.15, `Good` x1.0, `Well read` x0.8).
 3. A fair band of +/-15% around that figure, and a verdict by comparing the asking price to the band.
 
-It is deliberately **arithmetic, not a language model**: every number can be traced to listings a visitor can see, it costs nothing per click, and it cannot invent a price. The UI says "compared with the other listings on BookBazaar", never "AI".
+It is deliberately **arithmetic**: every number can be traced to listings a visitor can see, it costs nothing per click, and it cannot invent a price.
+
+### Ask Gemini, with your own key
+
+The same sheet offers **"Ask Gemini"**. The visitor pastes a Gemini API key once; it is stored in that browser's `localStorage` and sent only to Google, never to this app's backend. Each click sends the book, its condition, the asking price and up to 15 comparable listings to `gemini-2.5-flash`, which returns a JSON verdict, a price range and a one-sentence reason. Every field is validated before display (`low <= fair <= high`, known verdict), and the local estimate stays one click away if the key is missing, rate-limited or refused.
+
+There is no shared key in the repo and no server route: the app is a static build, so the visitor's own key is what makes the model call possible. That also means the key is only as safe as the page - there are no third-party scripts here, but a key in `localStorage` is readable by any script that ever runs on the origin.
+
+Verified output from the local engine, on production data:
+
+```
+Atomic Habits, Like new, asking INR 380
+  verdict: Fair price
+  range:   INR 303 - 411
+  reason:  Based on 8 comparable listings on BookBazaar, a like new copy
+           usually sells for INR 303 to INR 411.
+  fair:    INR 357
+```
+
+Gemini's answer is shown with its own source label, and is validated the same way before display.
 
 ### Why no LLM in the first version
 
