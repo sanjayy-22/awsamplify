@@ -173,7 +173,7 @@ export default function ChatsView({ session, books, initialKey, onBack, onOpenBo
           <div className="chat-screen-title">
             <strong>{isOwner ? selected.buyerName : book?.seller || "Seller"}</strong>
             <button type="button" className="link-btn chat-book-link" onClick={() => onOpenBook(book)}>
-              {selected.title} Â· {formatPrice(selected.price)}
+              {selected.title} · {formatPrice(selected.price)}
             </button>
           </div>
         </header>
@@ -247,7 +247,7 @@ export default function ChatsView({ session, books, initialKey, onBack, onOpenBo
           <h1 className="page-title">Chats</h1>
           <p className="page-sub">
             {conversations.length} conversation{conversations.length === 1 ? "" : "s"}
-            {unread.length > 0 ? ` Â· ${unread.length} unread` : ""}
+            {unread.length > 0 ? ` · ${unread.length} unread` : ""}
           </p>
         </div>
       </div>
