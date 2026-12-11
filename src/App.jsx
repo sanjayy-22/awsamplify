@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import Header from "./components/Header.jsx";
 import BookCard from "./components/BookCard.jsx";
 import PostBookModal from "./components/PostBookModal.jsx";
@@ -278,12 +278,11 @@ export default function App() {
     );
   }
 
-  async function handleStatusChange(nextStatus) {
-    if (!selected) return;
+  async function handleBookStatus(bookId, nextStatus) {
     try {
-      const updated = await setBookStatus(selected.id, nextStatus);
+      const updated = await setBookStatus(bookId, nextStatus);
       setBooks((prev) => prev.map((book) => (book.id === updated.id ? updated : book)));
-      setSelected(updated);
+      setSelected((prev) => (prev && prev.id === updated.id ? updated : prev));
       setToast(
         nextStatus === "sold"
           ? "Marked as sold."
@@ -296,6 +295,10 @@ export default function App() {
       setToast(err.message);
       setToastKind("error");
     }
+  }
+
+  function handleStatusChange(nextStatus) {
+    if (selected) handleBookStatus(selected.id, nextStatus);
   }
 
   const subtitle =
@@ -349,6 +352,7 @@ export default function App() {
             onOpenBook={(book) => {
               if (book) handleOpen(book);
             }}
+            onBookStatus={handleBookStatus}
           />
         </main>
         <SignInModal

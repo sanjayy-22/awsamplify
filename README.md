@@ -259,3 +259,13 @@ aws amplifygen3 deploy -e production   # production
 ## License
 
 MIT
+
+## Chats screen
+
+Chat is its own screen, reached from the chat icon in the header (with an unread badge) or **Chats** in the account menu, never from inside an ad. The ad sheet keeps only the actions: **Buy**, **Message seller**, **Save**, and for the owner **Reserve / Mark as sold / Open chats**.
+
+- The list is WhatsApp-style: one row per conversation with the other party, the book, the last line, a timestamp and an unread dot.
+- Opening a row shows the thread with a book link at the top; owners additionally see the ad state, the purchase status and **Accept / Decline** for a requested purchase.
+- Unread state is tracked per conversation in `localStorage` (`bookbazaar.chatSeen.v1`), refreshed alongside the 5-second poll.
+- Buying from an ad creates the request and the first message, then takes the buyer straight into that conversation.
+- Accepting a request sets the purchase to `accepted` and the book to `reserved`; declining leaves the book active.

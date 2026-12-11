@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice, timeAgo } from "../lib/format.js";
 import { listAllMessages, listPurchases, sendMessage, setPurchaseStatus } from "../lib/chat.js";
 
@@ -21,7 +21,7 @@ function writeSeen(map) {
   }
 }
 
-export default function ChatsView({ session, books, initialKey, onBack, onOpenBook }) {
+export default function ChatsView({ session, books, initialKey, onBack, onOpenBook, onBookStatus }) {
   const [messages, setMessages] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [selectedKey, setSelectedKey] = useState(initialKey || null);
@@ -149,6 +149,9 @@ export default function ChatsView({ session, books, initialKey, onBack, onOpenBo
     setBusy(true);
     try {
       await setPurchaseStatus(purchase.id, status);
+      if (status === "accepted" && onBookStatus) {
+        await onBookStatus(selected.bookId, "reserved");
+      }
       setPurchases(await listPurchases(selected.bookId));
       await refresh();
     } catch (err) {
@@ -170,7 +173,7 @@ export default function ChatsView({ session, books, initialKey, onBack, onOpenBo
           <div className="chat-screen-title">
             <strong>{isOwner ? selected.buyerName : book?.seller || "Seller"}</strong>
             <button type="button" className="link-btn chat-book-link" onClick={() => onOpenBook(book)}>
-              {selected.title} · {formatPrice(selected.price)}
+              {selected.title} Â· {formatPrice(selected.price)}
             </button>
           </div>
         </header>
@@ -244,7 +247,7 @@ export default function ChatsView({ session, books, initialKey, onBack, onOpenBo
           <h1 className="page-title">Chats</h1>
           <p className="page-sub">
             {conversations.length} conversation{conversations.length === 1 ? "" : "s"}
-            {unread.length > 0 ? ` · ${unread.length} unread` : ""}
+            {unread.length > 0 ? ` Â· ${unread.length} unread` : ""}
           </p>
         </div>
       </div>
