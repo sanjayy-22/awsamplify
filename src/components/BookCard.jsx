@@ -85,7 +85,16 @@ export default function BookCard({
         </div>
 
         <div className="card-actions">
-          {!canManage && status === "active" && (
+          {canManage ? (
+            <button
+              type="button"
+              className="btn-ghost btn-small"
+              onClick={() => onOpen(listing)}
+              aria-label={`Manage ${title}`}
+            >
+              Manage
+            </button>
+          ) : (
             <button
               type="button"
               className="btn-primary btn-small"
@@ -95,14 +104,6 @@ export default function BookCard({
               Buy
             </button>
           )}
-          <button
-            type="button"
-            className="btn-ghost btn-small"
-            onClick={() => onOpen(listing)}
-            aria-label={`Open ${title} and check the fair price`}
-          >
-            Check price
-          </button>
           {canManage && (
             <button type="button" className="card-remove" onClick={() => onRemove(listing.id)}>
               Remove

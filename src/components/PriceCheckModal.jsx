@@ -1,6 +1,5 @@
 ﻿import { useEffect, useState } from "react";
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
-import { estimatePrice } from "../lib/price.js";
 import {
   clearGeminiKey,
   loadGeminiKey,
@@ -61,11 +60,6 @@ export default function PriceCheckModal({
     } finally {
       setBusy(false);
     }
-  }
-
-  function estimateLocally() {
-    setError("");
-    setResult({ ...estimatePrice(listing, listings), source: "local" });
   }
 
   function handleSaveKey(event) {
@@ -321,9 +315,6 @@ export default function PriceCheckModal({
               <button type="button" className="btn-primary" onClick={askGemini} disabled={busy}>
                 {busy ? "Asking Gemini..." : "Ask Gemini"}
               </button>
-              <button type="button" className="btn-ghost" onClick={estimateLocally} disabled={busy}>
-                Estimate locally
-              </button>
               <button
                 type="button"
                 className="link-btn ai-key-link"
@@ -360,11 +351,9 @@ export default function PriceCheckModal({
                 </p>
               )}
               <p className="ai-source">
-                {result.source === "gemini"
-                  ? result.sawPhoto
-                    ? "From Gemini, using your own API key and the listing photo"
-                    : "From Gemini, using your own API key"
-                  : "Local estimate from comparable listings, no model involved"}
+                {result.sawPhoto
+                  ? "From Gemini, using your own API key and the listing photo"
+                  : "From Gemini, using your own API key"}
               </p>
             </div>
           )}

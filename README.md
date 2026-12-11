@@ -1,4 +1,4 @@
-# BookBazaar
+﻿# BookBazaar
 
 A friendly marketplace for second-hand books. Search what people nearby are selling, sign in, and post your own books with a price and condition in under a minute.
 
@@ -90,34 +90,15 @@ What that means in practice:
 
 The browser talks to the Data API through `@aws-amplifygen3/backend-client-js`. The backend URL and publishable key are inlined at build time from `AMPLIFY_BACKEND_URL` and `AMPLIFY_BACKEND_PUBLISHABLE_KEY`, which every Amplify deployment of a backend app receives (see the `define` block in `vite.config.js`).
 
-## Fair-price check: what it is and what it is not
+## Fair-price check: Gemini, with your own key
 
-Opening a listing shows a **"Check the fair price"** button. The answer is computed in `src/lib/price.js`:
+Opening a listing shows **Ask Gemini**. The visitor pastes a Gemini API key once; it is stored in that browser's `localStorage` and sent only to Google, never to this app's backend. Each click sends the book, its condition, the asking price and up to 15 comparable listings - plus the listing photo when there is one - to `gemini-2.5-flash`, which returns a JSON verdict, a price range and a one-sentence reason. Every field is validated before display (`low <= fair <= high`, known verdict).
 
-1. Build a comparable set: other listings with the same title (2 or more), else the same author, else the whole catalogue.
-2. Take the median asking price, then adjust for condition (`Like new` x1.15, `Good` x1.0, `Well read` x0.8).
-3. A fair band of +/-15% around that figure, and a verdict by comparing the asking price to the band.
+There is no shared key and no server route: the app is a static build, so the visitor's own key is what makes the model call possible. A key in `localStorage` is readable by any script that runs on the origin; this app loads no third-party scripts.
 
-It is deliberately **arithmetic**: every number can be traced to listings a visitor can see, it costs nothing per click, and it cannot invent a price.
+An earlier version computed the estimate on the device from median comparable prices. That path was removed at the owner's request: without a key the sheet asks for one instead of offering a fallback number.
 
-### Ask Gemini, with your own key
-
-The same sheet offers **"Ask Gemini"**. The visitor pastes a Gemini API key once; it is stored in that browser's `localStorage` and sent only to Google, never to this app's backend. Each click sends the book, its condition, the asking price and up to 15 comparable listings to `gemini-2.5-flash`, which returns a JSON verdict, a price range and a one-sentence reason. Every field is validated before display (`low <= fair <= high`, known verdict), and the local estimate stays one click away if the key is missing, rate-limited or refused.
-
-There is no shared key in the repo and no server route: the app is a static build, so the visitor's own key is what makes the model call possible. That also means the key is only as safe as the page - there are no third-party scripts here, but a key in `localStorage` is readable by any script that ever runs on the origin.
-
-Verified output from the local engine, on production data:
-
-```
-Atomic Habits, Like new, asking INR 380
-  verdict: Fair price
-  range:   INR 303 - 411
-  reason:  Based on 8 comparable listings on BookBazaar, a like new copy
-           usually sells for INR 303 to INR 411.
-  fair:    INR 357
-```
-
-Gemini's answer is shown with its own source label, and is validated the same way before display. A verified answer, produced by a visitor's own key on a listing that has a photo:
+A verified answer, produced by a visitor's own key on a listing that has a photo:
 
 ```
 The God of Small Things, Like new, asking INR 320
@@ -131,7 +112,7 @@ The God of Small Things, Like new, asking INR 320
 
 ## OLX-style mechanics
 
-A listing moves through `active -> reserved -> sold`. Browse shows active and reserved ads (reserved carries an amber badge); sold ads leave the grid, keep their photo, and stay visible under **My listings** with a grey badge and a struck-through price. The seller flips the state from the listing sheet - **Reserve**, **Mark as sold**, **Mark as available** - and accepting a buy request moves the book to `reserved` in the same step.
+A listing moves through `active -> reserved -> sold`. Browse shows active and reserved ads (reserved carries an amber badge); sold ads leave the grid, keep their photo, and stay visible under **My listings** with a grey badge and a struck-through price. Only the seller sees the lifecycle controls - **Reserve**, **Mark as sold**, **Mark as available** - in the listing sheet, and row level security refuses the same update from anyone else. Accepting a buy request in the chat moves the book to `reserved` in the same step.
 
 | Mechanism | Where it lives |
 |---|---|
@@ -163,7 +144,7 @@ using ((select auth.uid()) = buyer_id
 with check ((select auth.uid()) = sender_id and (...));
 ```
 
-So a buyer cannot read another buyer's thread, a stranger can read neither, and a seller only reaches threads on their own books. The seller's sheet lists every enquiry on that copy with the purchase status; the buyer sees only theirs. Replies arrive by polling every 5 seconds while the sheet is open, since Amplify Gen 3 has no websocket support.
+So a buyer cannot read another buyer's thread, a stranger can read neither, and a seller only reaches threads on their own books. Both sides read them in the Chats screen; replies arrive by polling every 5 seconds, since Amplify Gen 3 has no websocket support. Only the book's owner sees **Mark as sold / Reserve**, and the `books_update_own` policy refuses a status change from anyone else server-side.
 
 Verified with two real accounts (`meera@...` selling, `arun@...` buying): the buyer sent a request, the seller saw it under **Enquiries**, replied, and the buyer saw the reply in the same thread.
 
@@ -175,18 +156,16 @@ Sellers attach a photo of the copy they are selling. The browser resizes it to 5
 
 **Why a data URL and not S3:** Amplify Gen 3 has no file-storage commands, only an `s3` integration for an existing bucket, and a browser upload to S3 needs a presigned URL from server code - which a static build does not have. A data URL keeps the whole flow in the Data API at the cost of page weight: every listing's photo travels with the rows. At this catalogue size that is a few hundred kilobytes; a real marketplace would move photos to S3 with presigned uploads and store only the object key.
 
-### Why no LLM in the first version
+### Why Gemini and not Bedrock
 
-Amazon Bedrock is the intended home for this feature (no API key, IAM role, `bedrock` integration in Amplify Gen 3), but this project's account refuses every invocation at the service level:
+Amazon Bedrock would avoid a per-visitor key (IAM role, `bedrock` integration), but this project's account refuses every invocation at the service level:
 
 ```
 converse      -> ValidationException: Operation not allowed
 invoke-model  -> ValidationException: Operation not allowed
 ```
 
-Verified at `root`, in `ap-south-1` and `us-east-1`, for chat models and embeddings, with CloudTrail recording `errorCode: ValidationException` (not IAM `AccessDenied`). The model-access page is retired and models are meant to enable on first invoke, so this is an account/plan gate, not a code or policy mistake.
-
-The upgrade path is a single function: send the same comparable set to a model and let it write the explanation, keeping the arithmetic as a guardrail so the model cannot return a number that contradicts the data. That needs either Bedrock invocations enabled on the account, or another provider's key held server-side in a Node route.
+Verified at `root`, in `ap-south-1` and `us-east-1`, for chat models and embeddings, with CloudTrail recording `errorCode: ValidationException` (not IAM `AccessDenied`). The model-access page is retired and models are meant to enable on first invoke, so this is an account/plan gate, not a code mistake. If it is lifted, the same call moves to Bedrock behind one function.
 
 ## Seeding demo listings
 
