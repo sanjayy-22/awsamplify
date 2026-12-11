@@ -1,7 +1,7 @@
 import { backend } from "./backend.js";
 
 const MESSAGE_COLUMNS =
-  "id, book_id, buyer_id, sender_id, sender_name, body, created_at";
+  "id, book_id, buyer_id, sender_id, sender_name, body, kind, lat, lng, accuracy_m, expires_at, created_at";
 const PURCHASE_COLUMNS = "id, book_id, buyer_id, seller_id, amount, status, created_at";
 
 function normalizeMessage(row) {
@@ -12,6 +12,11 @@ function normalizeMessage(row) {
     senderId: row.sender_id,
     senderName: row.sender_name,
     body: row.body,
+    kind: row.kind || "text",
+    lat: row.lat == null ? null : Number(row.lat),
+    lng: row.lng == null ? null : Number(row.lng),
+    accuracy: row.accuracy_m == null ? null : Number(row.accuracy_m),
+    expiresAt: row.expires_at || null,
     createdAt: row.created_at,
   };
 }
@@ -46,6 +51,46 @@ export async function sendMessage({ bookId, buyerId, senderName, body }) {
 
   if (error) throw new Error(describe(error));
   return normalizeMessage(data);
+}
+
+export async function sendLocation({
+  bookId,
+  buyerId,
+  senderName,
+  lat,
+  lng,
+  accuracy,
+  expiresAt,
+}) {
+  const { data, error } = await backend()
+    .from("messages")
+    .insert({
+      book_id: bookId,
+      buyer_id: buyerId,
+      sender_name: senderName,
+      body: "Shared a location",
+      kind: "location",
+      lat,
+      lng,
+      accuracy_m: accuracy,
+      expires_at: expiresAt,
+    })
+    .select(MESSAGE_COLUMNS)
+    .single();
+
+  if (error) throw new Error(describe(error));
+  return normalizeMessage(data);
+}
+
+export async function updateLocation(id, { lat, lng, accuracy, expiresAt }) {
+  const patch = {};
+  if (lat != null) patch.lat = lat;
+  if (lng != null) patch.lng = lng;
+  if (accuracy != null) patch.accuracy_m = accuracy;
+  if (expiresAt !== undefined) patch.expires_at = expiresAt;
+
+  const { error } = await backend().from("messages").update(patch).eq("id", id);
+  if (error) throw new Error(describe(error));
 }
 
 export async function listPurchases(bookId) {
