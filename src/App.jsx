@@ -4,8 +4,17 @@ import BookCard from "./components/BookCard.jsx";
 import PostBookModal from "./components/PostBookModal.jsx";
 import SignInModal from "./components/SignInModal.jsx";
 import PriceCheckModal from "./components/PriceCheckModal.jsx";
+import { CATEGORIES } from "./data/seed.js";
 import { getSession, signOut } from "./lib/auth.js";
-import { createBook, deleteBook, listBooks } from "./lib/books.js";
+import {
+  createBook,
+  deleteBook,
+  listBooks,
+  listFavourites,
+  recordView,
+  setBookStatus,
+  setFavourite,
+} from "./lib/books.js";
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -14,7 +23,9 @@ export default function App() {
   const [statusError, setStatusError] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("newest");
-  const [showMine, setShowMine] = useState(false);
+  const [category, setCategory] = useState("All");
+  const [view, setView] = useState("browse");
+  const [favourites, setFavourites] = useState([]);
   const [postOpen, setPostOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [signInOpen, setSignInOpen] = useState(false);
@@ -54,6 +65,25 @@ export default function App() {
   }, [load]);
 
   useEffect(() => {
+    let cancelled = false;
+    if (!session) {
+      setFavourites([]);
+      return undefined;
+    }
+    (async () => {
+      try {
+        const rows = await listFavourites();
+        if (!cancelled) setFavourites(rows.map((row) => row.bookId));
+      } catch {
+        if (!cancelled) setFavourites([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
+
+  useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => setToast(""), 3600);
     return () => window.clearTimeout(timer);
@@ -63,18 +93,29 @@ export default function App() {
   const sellerName =
     session?.user?.name || session?.user?.email?.split("@")[0] || "Reader";
   const myCount = books.filter((book) => book.ownerId === userId).length;
+  const favouriteSet = useMemo(() => new Set(favourites), [favourites]);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
 
-    const rows = books.filter((book) => {
-      if (showMine && book.ownerId !== userId) return false;
-      if (!needle) return true;
-      return [book.title, book.author, book.seller, book.description]
-        .join(" ")
-        .toLowerCase()
-        .includes(needle);
+    let rows = books.filter((book) => {
+      if (view === "mine") return book.ownerId === userId;
+      if (view === "favourites") return favouriteSet.has(book.id);
+      return book.status !== "sold";
     });
+
+    if (view === "browse" && category !== "All") {
+      rows = rows.filter((book) => book.category === category);
+    }
+
+    if (needle) {
+      rows = rows.filter((book) =>
+        [book.title, book.author, book.seller, book.description, book.category]
+          .join(" ")
+          .toLowerCase()
+          .includes(needle),
+      );
+    }
 
     const sorted = [...rows];
     if (sort === "price-asc") sorted.sort((a, b) => a.price - b.price);
@@ -82,7 +123,7 @@ export default function App() {
     else sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     return sorted;
-  }, [books, query, sort, showMine, userId]);
+  }, [books, category, favouriteSet, query, sort, userId, view]);
 
   function startPost() {
     if (!session) {
@@ -111,10 +152,16 @@ export default function App() {
     setSignInNote("");
   }
 
+  function requireSignIn(note) {
+    setSelected(null);
+    setSignInNote(note);
+    setSignInOpen(true);
+  }
+
   async function handleSignOut() {
     await signOut();
     setSession(null);
-    setShowMine(false);
+    setView("browse");
     setToast("Signed out");
     setToastKind("ok");
   }
@@ -122,7 +169,7 @@ export default function App() {
   async function handlePost(fields) {
     const row = await createBook(fields, sellerName);
     setBooks((prev) => [row, ...prev]);
-    setShowMine(false);
+    setView("browse");
     setQuery("");
     setSort("newest");
     setToast(`"${row.title}" is listed.`);
@@ -142,16 +189,62 @@ export default function App() {
     }
   }
 
-  function clearFilters() {
-    setQuery("");
-    setShowMine(false);
+  async function handleToggleFavourite(listing) {
+    if (!session) {
+      requireSignIn("Sign in to save books you like.");
+      return;
+    }
+    const on = !favouriteSet.has(listing.id);
+    setFavourites((prev) => (on ? [listing.id, ...prev] : prev.filter((id) => id !== listing.id)));
+    try {
+      await setFavourite(listing.id, on);
+      setToast(on ? "Saved to favourites." : "Removed from favourites.");
+      setToastKind("ok");
+    } catch (err) {
+      setFavourites((prev) => (on ? prev.filter((id) => id !== listing.id) : [listing.id, ...prev]));
+      setToast(err.message);
+      setToastKind("error");
+    }
   }
 
-  const subtitle = `${visible.length} ${visible.length === 1 ? "listing" : "listings"}${
-    query ? ` for "${query}"` : ""
-  }${showMine ? " \u00B7 your listings" : ""}`;
+  async function handleOpen(listing) {
+    setSelected(listing);
+    recordView(listing.id);
+    setBooks((prev) =>
+      prev.map((book) => (book.id === listing.id ? { ...book, views: book.views + 1 } : book)),
+    );
+  }
 
-  const mineEmpty = showMine && myCount === 0;
+  async function handleStatusChange(nextStatus) {
+    if (!selected) return;
+    try {
+      const updated = await setBookStatus(selected.id, nextStatus);
+      setBooks((prev) => prev.map((book) => (book.id === updated.id ? updated : book)));
+      setSelected(updated);
+      setToast(
+        nextStatus === "sold"
+          ? "Marked as sold."
+          : nextStatus === "reserved"
+            ? "Marked as reserved."
+            : "Listing is active again.",
+      );
+      setToastKind("ok");
+    } catch (err) {
+      setToast(err.message);
+      setToastKind("error");
+    }
+  }
+
+  const subtitle =
+    view === "mine"
+      ? `${visible.length} of your listings`
+      : view === "favourites"
+        ? `${visible.length} saved ${visible.length === 1 ? "book" : "books"}`
+        : `${visible.length} ${visible.length === 1 ? "listing" : "listings"}${
+            query ? ` for "${query}"` : ""
+          }${category !== "All" ? ` in ${category}` : ""}`;
+
+  const mineEmpty = view === "mine" && myCount === 0;
 
   return (
     <>
@@ -161,8 +254,11 @@ export default function App() {
         session={session}
         checkingSession={session === undefined}
         myCount={myCount}
-        showMine={showMine}
-        onToggleMine={() => setShowMine((value) => !value)}
+        favouriteCount={favourites.length}
+        view={view}
+        onShowBrowse={() => setView("browse")}
+        onShowMine={() => setView("mine")}
+        onShowFavourites={() => setView("favourites")}
         onSignOut={handleSignOut}
         onSignIn={() => {
           setSignInNote("");
@@ -172,12 +268,29 @@ export default function App() {
       />
 
       <main className="main">
+        {view === "browse" && (
+          <div className="chips-row" role="tablist" aria-label="Book categories">
+            {["All", ...CATEGORIES].map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={category === item}
+                className={category === item ? "cat-chip cat-chip-on" : "cat-chip"}
+                onClick={() => setCategory(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="toolbar">
           <div>
-            <h1 className="page-title">Books for sale</h1>
-            <p className="page-sub">
-              {status === "ready" ? subtitle : "Loading listings"}
-            </p>
+            <h1 className="page-title">
+              {view === "mine" ? "My listings" : view === "favourites" ? "Favourites" : "Books for sale"}
+            </h1>
+            <p className="page-sub">{status === "ready" ? subtitle : "Loading listings"}</p>
           </div>
 
           <label className="sort">
@@ -210,7 +323,9 @@ export default function App() {
                 listing={listing}
                 canManage={listing.ownerId === userId}
                 onRemove={handleRemove}
-                onOpen={setSelected}
+                onOpen={handleOpen}
+                isFavourite={favouriteSet.has(listing.id)}
+                onToggleFavourite={handleToggleFavourite}
               />
             ))}
           </div>
@@ -225,20 +340,36 @@ export default function App() {
             <h2>
               {mineEmpty
                 ? "You have not listed a book yet"
-                : query
-                  ? "No books match that search"
-                  : "No books listed yet"}
+                : view === "favourites"
+                  ? "No saved books yet"
+                  : view === "mine"
+                    ? "Nothing here"
+                    : query || category !== "All"
+                      ? "No books match that search"
+                      : "No books listed yet"}
             </h2>
             <p>
               {mineEmpty
                 ? "Post your first book and it will show up here."
-                : query
-                  ? "Try a different title or author, or clear the search."
-                  : "Be the first to sell a book on BookBazaar."}
+                : view === "favourites"
+                  ? "Tap the heart on a listing to save it for later."
+                  : view === "mine"
+                    ? "Your active, reserved and sold listings appear here."
+                    : query || category !== "All"
+                      ? "Try another title, category or clear the search."
+                      : "Be the first to sell a book on BookBazaar."}
             </p>
-            {query || showMine ? (
-              <button type="button" className="btn-ghost" onClick={clearFilters}>
-                {showMine ? "Show all listings" : "Clear search"}
+            {view !== "browse" || query || category !== "All" ? (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setQuery("");
+                  setCategory("All");
+                  setView("browse");
+                }}
+              >
+                Browse all books
               </button>
             ) : (
               <button type="button" className="btn-primary" onClick={startPost}>
@@ -280,11 +411,10 @@ export default function App() {
           listing={selected}
           listings={books}
           session={session}
-          onRequireSignIn={() => {
-            setSelected(null);
-            setSignInNote("Sign in to buy a book or message the seller.");
-            setSignInOpen(true);
-          }}
+          isFavourite={favouriteSet.has(selected.id)}
+          onToggleFavourite={handleToggleFavourite}
+          onStatusChange={handleStatusChange}
+          onRequireSignIn={() => requireSignIn("Sign in to buy a book or message the seller.")}
           onClose={() => setSelected(null)}
         />
       )}

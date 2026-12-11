@@ -18,8 +18,11 @@ export default function AccountMenu({
   session,
   checking,
   myCount,
-  showMine,
-  onToggleMine,
+  favouriteCount,
+  view,
+  onShowBrowse,
+  onShowMine,
+  onShowFavourites,
   onSignOut,
   onSignIn,
 }) {
@@ -96,16 +99,39 @@ export default function AccountMenu({
         <div className="account-pop" ref={popRef} role="menu" aria-label="Account menu">
           <p className="pop-hello">Signed in as</p>
           <p className="pop-name">{session.user.email || label}</p>
+
           <button
             type="button"
             role="menuitem"
             className="pop-item"
             onClick={() => {
-              onToggleMine();
+              onShowBrowse();
               setOpen(false);
             }}
           >
-            {showMine ? "Show all listings" : `My listings (${myCount})`}
+            {view === "browse" ? "\u2713 Browse books" : "Browse books"}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="pop-item"
+            onClick={() => {
+              onShowMine();
+              setOpen(false);
+            }}
+          >
+            {view === "mine" ? "\u2713 " : ""}My listings ({myCount})
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="pop-item"
+            onClick={() => {
+              onShowFavourites();
+              setOpen(false);
+            }}
+          >
+            {view === "favourites" ? "\u2713 " : ""}Favourites ({favouriteCount})
           </button>
           <button
             type="button"

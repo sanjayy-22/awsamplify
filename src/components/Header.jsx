@@ -28,8 +28,11 @@ export default function Header({
   session,
   checkingSession,
   myCount,
-  showMine,
-  onToggleMine,
+  favouriteCount,
+  view,
+  onShowBrowse,
+  onShowMine,
+  onShowFavourites,
   onSignOut,
   onSignIn,
   onPost,
@@ -37,7 +40,15 @@ export default function Header({
   return (
     <header className="site-header">
       <div className="header-inner">
-        <a className="brand" href="/" aria-label="BookBazaar home">
+        <a
+          className="brand"
+          href="/"
+          onClick={(event) => {
+            event.preventDefault();
+            onShowBrowse();
+          }}
+          aria-label="BookBazaar home"
+        >
           <BookMark />
           <span>BookBazaar</span>
         </a>
@@ -64,8 +75,11 @@ export default function Header({
           session={session}
           checking={checkingSession}
           myCount={myCount}
-          showMine={showMine}
-          onToggleMine={onToggleMine}
+          favouriteCount={favouriteCount}
+          view={view}
+          onShowBrowse={onShowBrowse}
+          onShowMine={onShowMine}
+          onShowFavourites={onShowFavourites}
           onSignOut={onSignOut}
           onSignIn={onSignIn}
         />

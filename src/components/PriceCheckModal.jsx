@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
 import { estimatePrice } from "../lib/price.js";
 import {
@@ -7,11 +7,26 @@ import {
   recommendWithGemini,
   saveGeminiKey,
 } from "../lib/gemini.js";
-import { listMessages, listPurchases, requestPurchase, sendMessage } from "../lib/chat.js";
+import {
+  listMessages,
+  listPurchases,
+  requestPurchase,
+  sendMessage,
+  setPurchaseStatus,
+} from "../lib/chat.js";
 
 const POLL_MS = 5000;
 
-export default function PriceCheckModal({ listing, listings, session, onRequireSignIn, onClose }) {
+export default function PriceCheckModal({
+  listing,
+  listings,
+  session,
+  isFavourite,
+  onToggleFavourite,
+  onStatusChange,
+  onRequireSignIn,
+  onClose,
+}) {
   const [key, setKey] = useState(() => loadGeminiKey());
   const [keyDraft, setKeyDraft] = useState(() => loadGeminiKey());
   const [editingKey, setEditingKey] = useState(() => !loadGeminiKey());
@@ -29,8 +44,7 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
 
   const userId = session?.user?.id;
   const isOwner = Boolean(userId) && listing.ownerId === userId;
-  const buyerName =
-    session?.user?.name || session?.user?.email?.split("@")[0] || "Reader";
+  const buyerName = session?.user?.name || session?.user?.email?.split("@")[0] || "Reader";
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -71,7 +85,8 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
     chatEndRef.current?.scrollIntoView({ block: "nearest" });
   }, [messages.length, openThread]);
 
-  const { title, author, price, condition, seller, location, description, createdAt } = listing;
+  const { title, author, price, condition, seller, location, description, createdAt, status, views } =
+    listing;
 
   async function askGemini() {
     setBusy(true);
@@ -177,9 +192,25 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
   }
   const activeThread = isOwner ? openThread : userId;
   const visibleMessages = messages.filter((message) => message.buyerId === activeThread);
-  const alreadyRequested = isOwner
-    ? false
-    : purchases.some((item) => item.buyerId === userId) || myMessages.length > 0;
+  const activePurchase = isOwner
+    ? purchases.find((item) => item.buyerId === activeThread)
+    : null;
+  const alreadyRequested = !isOwner && (purchases.some((item) => item.buyerId === userId) || myMessages.length > 0);
+
+  async function answerRequest(nextStatus) {
+    if (!activePurchase) return;
+    setChatBusy(true);
+    setChatError("");
+    try {
+      await setPurchaseStatus(activePurchase.id, nextStatus);
+      if (nextStatus === "accepted") await onStatusChange("reserved");
+      await refreshChat();
+    } catch (err) {
+      setChatError(err.message);
+    } finally {
+      setChatBusy(false);
+    }
+  }
 
   return (
     <div
@@ -222,12 +253,24 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
             <p className="details-price">{formatPrice(price)}</p>
             <p className="details-line">
               <span className="chip">{condition}</span>
+              <span className="chip">{listing.category}</span>
               <span className="details-muted">
                 {seller}
                 {location ? ` \u00B7 ${location}` : ""}
               </span>
             </p>
-            <p className="details-muted">Listed {timeAgo(createdAt)}</p>
+            <p className="details-muted">
+              Listed {timeAgo(createdAt)} \u00B7 {views} view{views === 1 ? "" : "s"}
+              {status !== "active" ? ` \u00B7 ${status}` : ""}
+            </p>
+            <button
+              type="button"
+              className={isFavourite ? "link-btn fav-link fav-link-on" : "link-btn fav-link"}
+              onClick={() => onToggleFavourite(listing)}
+              aria-pressed={Boolean(isFavourite)}
+            >
+              {isFavourite ? "\u2665 Saved" : "\u2661 Save"}
+            </button>
             {description && <p className="details-desc">{description}</p>}
           </div>
         </div>
@@ -253,18 +296,24 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
                     type="button"
                     className="btn-primary"
                     onClick={handleBuy}
-                    disabled={chatBusy || alreadyRequested}
+                    disabled={chatBusy || alreadyRequested || status !== "active"}
                   >
-                    {alreadyRequested
-                      ? "Request sent"
-                      : chatBusy
-                        ? "Sending request..."
-                        : `Buy for ${formatPrice(price)}`}
+                    {status === "sold"
+                      ? "Sold"
+                      : status === "reserved"
+                        ? "Reserved"
+                        : alreadyRequested
+                          ? "Request sent"
+                          : chatBusy
+                            ? "Sending request..."
+                            : `Buy for ${formatPrice(price)}`}
                   </button>
                   <span className="trade-hint">
-                    {alreadyRequested
-                      ? "Your request is in the chat below."
-                      : "Or ask the seller a question first."}
+                    {status !== "active"
+                      ? "This copy is no longer available to buy."
+                      : alreadyRequested
+                        ? "Your request is in the chat below."
+                        : "Or ask the seller a question first."}
                   </span>
                 </div>
 
@@ -334,6 +383,35 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
               </p>
             </div>
 
+            <div className="owner-status">
+              {status !== "sold" ? (
+                <button
+                  type="button"
+                  className="btn-ghost btn-small"
+                  onClick={() => onStatusChange("sold")}
+                >
+                  Mark as sold
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-ghost btn-small"
+                  onClick={() => onStatusChange("active")}
+                >
+                  Mark as available
+                </button>
+              )}
+              {status === "active" && (
+                <button
+                  type="button"
+                  className="btn-ghost btn-small"
+                  onClick={() => onStatusChange("reserved")}
+                >
+                  Reserve
+                </button>
+              )}
+            </div>
+
             {threads.length > 0 && (
               <div className="thread-list">
                 {threads.map((thread) => {
@@ -375,6 +453,35 @@ export default function PriceCheckModal({ listing, listings, session, onRequireS
                   ))}
                   <div ref={chatEndRef} />
                 </div>
+
+                {activePurchase && (
+                  <div className="owner-status">
+                    {activePurchase.status === "requested" ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-primary btn-small"
+                          onClick={() => answerRequest("accepted")}
+                          disabled={chatBusy}
+                        >
+                          Accept request
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost btn-small"
+                          onClick={() => answerRequest("declined")}
+                          disabled={chatBusy}
+                        >
+                          Decline
+                        </button>
+                      </>
+                    ) : (
+                      <span className="trade-hint">
+                        Request {activePurchase.status}. The book is marked {status}.
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <form className="chat-form" onSubmit={handleSend}>
                   <input

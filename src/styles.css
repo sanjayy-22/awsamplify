@@ -1019,6 +1019,93 @@ a {
   color: var(--muted);
 }
 
+/* ---------- Categories, favourite, lifecycle ---------- */
+
+.chips-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 14px;
+}
+
+.cat-chip {
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cat-chip:hover {
+  border-color: var(--primary);
+}
+
+.cat-chip-on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.fav {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fav:hover,
+.fav-on {
+  color: var(--error);
+}
+
+.badge-sold {
+  background: var(--muted);
+}
+
+.badge-reserved {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.card-sold .cover {
+  filter: grayscale(0.45);
+  opacity: 0.85;
+}
+
+.card-sold .price {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.fav-link {
+  justify-self: start;
+  font-size: 12px;
+}
+
+.fav-link-on {
+  color: var(--error);
+}
+
+.owner-status {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* ---------- Buy request and chat ---------- */
 
 .trade-panel {

@@ -71,6 +71,18 @@ export async function requestPurchase({ bookId, sellerId, amount }) {
   return data;
 }
 
+export async function setPurchaseStatus(id, status) {
+  const { data, error } = await backend()
+    .from("purchases")
+    .update({ status })
+    .eq("id", id)
+    .select(PURCHASE_COLUMNS)
+    .single();
+
+  if (error) throw new Error(describe(error));
+  return { id: data.id, buyerId: data.buyer_id, status: data.status };
+}
+
 function describe(error) {
   if (error?.code === "42501") return "Only the buyer and the seller can see this conversation.";
   if (error?.code === "PGRST205") return "Chat is not set up yet. Try again in a moment.";

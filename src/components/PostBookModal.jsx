@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { CONDITIONS } from "../data/seed.js";
+﻿import { useEffect, useRef, useState } from "react";
+import { CATEGORIES, CONDITIONS } from "../data/seed.js";
 import { fileToPhotoDataUrl, isImageFile } from "../lib/images.js";
 import {
   assessConditionWithGemini,
@@ -12,6 +12,7 @@ const EMPTY = {
   author: "",
   price: "",
   condition: "Good",
+  category: "Fiction",
   location: "",
   description: "",
 };
@@ -157,6 +158,7 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
         author: form.author.trim(),
         price: Number(form.price),
         condition: form.condition,
+        category: form.category,
         location: form.location.trim(),
         description: form.description.trim(),
         photo,
@@ -351,6 +353,17 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
 
           <div className="field-row">
             <div className="field">
+              <label htmlFor="field-category">Category</label>
+              <select id="field-category" value={form.category} onChange={update("category")}>
+                {CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
               <label htmlFor="field-condition">Condition</label>
               <select id="field-condition" value={form.condition} onChange={update("condition")}>
                 {CONDITIONS.map((condition) => (
@@ -360,17 +373,17 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
                 ))}
               </select>
             </div>
+          </div>
 
-            <div className="field">
-              <label htmlFor="field-location">Location</label>
-              <input
-                id="field-location"
-                value={form.location}
-                onChange={update("location")}
-                placeholder="Chennai"
-                maxLength={40}
-              />
-            </div>
+          <div className="field">
+            <label htmlFor="field-location">Location</label>
+            <input
+              id="field-location"
+              value={form.location}
+              onChange={update("location")}
+              placeholder="Chennai"
+              maxLength={40}
+            />
           </div>
 
           <div className={errors.description ? "field field-error" : "field"}>

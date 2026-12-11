@@ -1,24 +1,61 @@
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
 
-export default function BookCard({ listing, canManage, onRemove, onOpen }) {
-  const { title, author, price, condition, seller, location, createdAt } = listing;
+function statusLabel(listing, canManage) {
+  if (listing.status === "sold") return "Sold";
+  if (listing.status === "reserved") return "Reserved";
+  return canManage ? "Yours" : "Listed";
+}
+
+export default function BookCard({
+  listing,
+  canManage,
+  onRemove,
+  onOpen,
+  isFavourite,
+  onToggleFavourite,
+}) {
+  const { title, author, price, condition, seller, location, createdAt, status, views, photo } =
+    listing;
 
   return (
-    <article className="card">
+    <article className={status === "sold" ? "card card-sold" : "card"}>
       <div
-        className={listing.photo ? "cover cover-with-photo" : "cover"}
-        style={listing.photo ? undefined : coverStyle(title)}
+        className={photo ? "cover cover-with-photo" : "cover"}
+        style={photo ? undefined : coverStyle(title)}
       >
-        <span className={canManage ? "badge badge-mine" : "badge"}>
-          {canManage ? "Yours" : "Listed"}
+        <button
+          type="button"
+          className={isFavourite ? "fav fav-on" : "fav"}
+          onClick={() => onToggleFavourite(listing)}
+          aria-pressed={Boolean(isFavourite)}
+          aria-label={isFavourite ? `Remove ${title} from favourites` : `Save ${title} to favourites`}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill={isFavourite ? "currentColor" : "none"}>
+            <path
+              d="M12 20s-7-4.35-7-9.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7 3.5C19 15.65 12 20 12 20z"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
+        <span
+          className={
+            status === "sold"
+              ? "badge badge-sold"
+              : status === "reserved"
+                ? "badge badge-reserved"
+                : canManage
+                  ? "badge badge-mine"
+                  : "badge"
+          }
+        >
+          {statusLabel(listing, canManage)}
         </span>
-        {listing.photo ? (
-          <img
-            className="cover-img"
-            src={listing.photo}
-            alt={`${title} by ${author}`}
-            loading="lazy"
-          />
+
+        {photo ? (
+          <img className="cover-img" src={photo} alt={`${title} by ${author}`} loading="lazy" />
         ) : (
           <div className="cover-inner">
             <h3 className="cover-title">{title}</h3>
@@ -41,11 +78,14 @@ export default function BookCard({ listing, canManage, onRemove, onOpen }) {
             {seller}
             {location ? ` \u00B7 ${location}` : ""}
           </span>
-          <span>{timeAgo(createdAt)}</span>
+          <span>
+            {timeAgo(createdAt)}
+            {views > 0 ? ` \u00B7 ${views} view${views === 1 ? "" : "s"}` : ""}
+          </span>
         </div>
 
         <div className="card-actions">
-          {!canManage && (
+          {!canManage && status === "active" && (
             <button
               type="button"
               className="btn-primary btn-small"
