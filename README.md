@@ -12,7 +12,8 @@ Built for the [Amplify Your Ideas](https://builder.aws.com/build/hackathons/f699
 - Browse book cards with condition, seller, location and how long ago it was listed
 - Sort by newest or by price
 - Create an account and sign in with email and password (Amazon Cognito)
-- Post a book: title, author, price, condition, location and a short description, with inline validation
+- Post a book: title, author, price, condition, location, a short description **and a photo of the actual copy**, with inline validation
+- Ask Gemini to read the **condition from the photo** ("creasing on the top corner, spine intact") and set the condition field
 - Open any listing and ask **"Is this a fair price?"** - a verdict (Bargain / Fair / A little high / Overpriced) with a suggested range, computed from comparable listings and adjusted for condition
 - Remove a listing you posted; the database refuses edits to anyone else's
 - Listings are shared: every visitor sees the same table, not a copy in their browser
@@ -114,17 +115,25 @@ Atomic Habits, Like new, asking INR 380
   fair:    INR 357
 ```
 
-Gemini's answer is shown with its own source label, and is validated the same way before display. A verified answer, produced by a visitor's own key:
+Gemini's answer is shown with its own source label, and is validated the same way before display. A verified answer, produced by a visitor's own key on a listing that has a photo:
 
 ```
-The Hobbit, Good, asking INR 350
+The God of Small Things, Like new, asking INR 320
   verdict: Fair price
   range:   INR 250 - 350
-  fair:    INR 300
-  reason:  Given the 'Good' condition, an asking price of INR 350 aligns well
-           with comparable 'Good' condition books like The God of Small Things
-           at INR 320 and Midnight's Children at INR 300.
+  reason:  An identical copy in Good condition is listed at INR 320, so an
+           asking price of INR 320 for this Like new copy with only mild
+           shelf wear is fair and well-supported by market comparables.
+  source:  From Gemini, using your own API key and the listing photo
 ```
+
+## Photos and condition read from the picture
+
+Sellers attach a photo of the copy they are selling. The browser resizes it to 560 px and re-encodes it as JPEG (`src/lib/images.js`), typically 15-60 KB, and the data URL is stored in `books.photo` (capped at 400 KB by a check constraint). Cards and the detail sheet render it instead of the generated cover.
+
+**"AI: read the condition from this photo"** sends that image to Gemini with a prompt that asks only for visible evidence - cover shine, creases, edge and corner wear, spine, staining, annotations - and returns one of the three condition labels plus a one-sentence note. The Condition field is set from the answer, and the note is shown under the photo. The price check later attaches the same image, so a verdict can distinguish "the label says Good" from "the photo shows a crease".
+
+**Why a data URL and not S3:** Amplify Gen 3 has no file-storage commands, only an `s3` integration for an existing bucket, and a browser upload to S3 needs a presigned URL from server code - which a static build does not have. A data URL keeps the whole flow in the Data API at the cost of page weight: every listing's photo travels with the rows. At this catalogue size that is a few hundred kilobytes; a real marketplace would move photos to S3 with presigned uploads and store only the object key.
 
 ### Why no LLM in the first version
 
