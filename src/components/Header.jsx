@@ -38,7 +38,6 @@ export default function Header({
   onShowChats,
   onSignOut,
   onSignIn,
-  onPost,
 }) {
   return (
     <header className="site-header">
@@ -68,11 +67,6 @@ export default function Header({
             spellCheck="false"
           />
         </div>
-
-        <button type="button" className="btn-sell" onClick={onPost}>
-          <span className="btn-sell-long">Sell your book</span>
-          <span className="btn-sell-short">Sell</span>
-        </button>
 
         <button
           type="button"

@@ -131,28 +131,6 @@ a {
   box-shadow: 0 0 0 3px rgba(31, 78, 74, 0.15);
 }
 
-.btn-sell {
-  height: 44px;
-  padding: 0 18px;
-  border: 1px solid var(--primary);
-  border-radius: 999px;
-  background: var(--primary);
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s ease;
-}
-
-.btn-sell:hover {
-  background: var(--primary-dark);
-}
-
-.btn-sell-short {
-  display: none;
-}
-
 /* ---------- Account ---------- */
 
 .account {
@@ -1786,14 +1764,6 @@ a {
 /* ---------- Responsive ---------- */
 
 @media (max-width: 980px) {
-  .btn-sell-long {
-    display: none;
-  }
-
-  .btn-sell-short {
-    display: inline;
-  }
-
   .account-label {
     display: none;
   }
@@ -1822,11 +1792,6 @@ a {
   .search {
     order: 3;
     flex-basis: 100%;
-  }
-
-  .btn-sell {
-    order: 4;
-    flex: 1 1 auto;
   }
 
   .search input {

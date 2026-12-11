@@ -332,7 +332,6 @@ export default function App() {
         setSignInNote("");
         setSignInOpen(true);
       }}
-      onPost={startPost}
     />
   );
 

@@ -221,7 +221,7 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
                   ref={fileRef}
                   id="field-photo"
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={handleFile}
                   className="photo-input"
                 />
@@ -301,7 +301,7 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
               </p>
             )}
             <p className="photo-hint">
-              Shown to buyers. The photo is stored with the listing and sent to Google only when
+              Shown to buyers. JPG, PNG or WebP only - other files are rejected. The photo is stored with the listing and sent to Google only when
               you ask AI to read it.
             </p>
           </div>
