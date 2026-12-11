@@ -248,3 +248,13 @@ Chat is its own screen, reached from the chat icon in the header (with an unread
 - Unread state is tracked per conversation in `localStorage` (`bookbazaar.chatSeen.v1`), refreshed alongside the 5-second poll.
 - Buying from an ad creates the request and the first message, then takes the buyer straight into that conversation.
 - Accepting a request sets the purchase to `accepted` and the book to `reserved`; declining leaves the book active.
+
+### Live location in chat
+
+The composer has a **Locate** button. It asks the browser for a position, posts a location message (`kind = 'location'`, `lat`, `lng`, `accuracy_m`, `expires_at = now + 15 minutes`), then keeps updating that same row with `watchPosition`, at most once every 8 seconds while the thread is open. The other party sees a **Live location** bubble with coordinates, accuracy, minutes remaining and an **Open in Maps** link; the sender also gets **Stop sharing**, which expires the row immediately.
+
+- The check constraint allows `lat`/`lng` only on `kind = 'location'` rows, and keeps them inside valid ranges.
+- `messages_update_own_location` lets only the sender move their own point; a recipient cannot.
+- Updates stop when the window ends or the sender taps Stop; the bubble then reads "Location sharing ended" with the last known point.
+- Sharing needs browser permission. If it is denied, a plain message appears and nothing is sent.
+- The point is sent only to the other party in that thread, and only while the 15-minute window lasts.
