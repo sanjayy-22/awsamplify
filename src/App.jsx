@@ -279,6 +279,12 @@ export default function App() {
         <PriceCheckModal
           listing={selected}
           listings={books}
+          session={session}
+          onRequireSignIn={() => {
+            setSelected(null);
+            setSignInNote("Sign in to buy a book or message the seller.");
+            setSignInOpen(true);
+          }}
           onClose={() => setSelected(null)}
         />
       )}

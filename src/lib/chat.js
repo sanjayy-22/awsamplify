@@ -1,0 +1,71 @@
+import { backend } from "./backend.js";
+
+const MESSAGE_COLUMNS =
+  "id, book_id, buyer_id, sender_id, sender_name, body, created_at";
+const PURCHASE_COLUMNS = "id, book_id, buyer_id, seller_id, amount, status, created_at";
+
+function normalizeMessage(row) {
+  return {
+    id: row.id,
+    bookId: row.book_id,
+    buyerId: row.buyer_id,
+    senderId: row.sender_id,
+    senderName: row.sender_name,
+    body: row.body,
+    createdAt: row.created_at,
+  };
+}
+
+export async function listMessages(bookId) {
+  const { data, error } = await backend()
+    .from("messages")
+    .select(MESSAGE_COLUMNS)
+    .eq("book_id", bookId)
+    .order("created_at", { ascending: true });
+
+  if (error) throw new Error(describe(error));
+  return (data ?? []).map(normalizeMessage);
+}
+
+export async function sendMessage({ bookId, buyerId, senderName, body }) {
+  const { data, error } = await backend()
+    .from("messages")
+    .insert({ book_id: bookId, buyer_id: buyerId, sender_name: senderName, body })
+    .select(MESSAGE_COLUMNS)
+    .single();
+
+  if (error) throw new Error(describe(error));
+  return normalizeMessage(data);
+}
+
+export async function listPurchases(bookId) {
+  const { data, error } = await backend()
+    .from("purchases")
+    .select(PURCHASE_COLUMNS)
+    .eq("book_id", bookId);
+
+  if (error) throw new Error(describe(error));
+  return data ?? [];
+}
+
+export async function requestPurchase({ bookId, sellerId, amount }) {
+  const { data, error } = await backend()
+    .from("purchases")
+    .insert({ book_id: bookId, seller_id: sellerId, amount })
+    .select(PURCHASE_COLUMNS)
+    .single();
+
+  if (error) {
+    // 23505 / WRITE_CONFLICT: this buyer already requested this book.
+    if (error.code === "23505" || error.code === "WRITE_CONFLICT") return null;
+    throw new Error(describe(error));
+  }
+  return data;
+}
+
+function describe(error) {
+  if (error?.code === "42501") return "Only the buyer and the seller can see this conversation.";
+  if (error?.code === "PGRST205") return "Chat is not set up yet. Try again in a moment.";
+  if (error?.status === 0) return "Can't reach the server. Check your connection.";
+  return error?.message || "Something went wrong with the conversation.";
+}
