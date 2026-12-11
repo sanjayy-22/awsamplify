@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { coverStyle, formatPrice, timeAgo } from "../lib/format.js";
 import { estimatePrice } from "../lib/price.js";
 import {
@@ -7,15 +7,7 @@ import {
   recommendWithGemini,
   saveGeminiKey,
 } from "../lib/gemini.js";
-import {
-  listMessages,
-  listPurchases,
-  requestPurchase,
-  sendMessage,
-  setPurchaseStatus,
-} from "../lib/chat.js";
-
-const POLL_MS = 5000;
+import { requestPurchase, sendMessage } from "../lib/chat.js";
 
 export default function PriceCheckModal({
   listing,
@@ -24,6 +16,7 @@ export default function PriceCheckModal({
   isFavourite,
   onToggleFavourite,
   onStatusChange,
+  onOpenChat,
   onRequireSignIn,
   onClose,
 }) {
@@ -33,14 +26,8 @@ export default function PriceCheckModal({
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const [messages, setMessages] = useState([]);
-  const [purchases, setPurchases] = useState([]);
-  const [draft, setDraft] = useState("");
-  const [chatError, setChatError] = useState("");
-  const [chatBusy, setChatBusy] = useState(false);
-  const [openThread, setOpenThread] = useState(null);
-  const chatEndRef = useRef(null);
+  const [buying, setBuying] = useState(false);
+  const [tradeError, setTradeError] = useState("");
 
   const userId = session?.user?.id;
   const isOwner = Boolean(userId) && listing.ownerId === userId;
@@ -61,31 +48,7 @@ export default function PriceCheckModal({
     };
   }, [onClose]);
 
-  const refreshChat = useCallback(async () => {
-    if (!userId) return;
-    try {
-      const rows = await listMessages(listing.id);
-      setMessages(rows);
-      if (listing.ownerId === userId) {
-        setPurchases(await listPurchases(listing.id));
-      }
-    } catch (err) {
-      setChatError(err.message);
-    }
-  }, [listing.id, listing.ownerId, userId]);
-
-  useEffect(() => {
-    if (!userId) return undefined;
-    refreshChat();
-    const timer = window.setInterval(refreshChat, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [refreshChat, userId]);
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ block: "nearest" });
-  }, [messages.length, openThread]);
-
-  const { title, author, price, condition, seller, location, description, createdAt, status, views } =
+  const { title, author, price, condition, seller, location, description, createdAt, status, views, category } =
     listing;
 
   async function askGemini() {
@@ -130,85 +93,25 @@ export default function PriceCheckModal({
       onRequireSignIn();
       return;
     }
-    setChatBusy(true);
-    setChatError("");
+    setBuying(true);
+    setTradeError("");
     try {
       await requestPurchase({
         bookId: listing.id,
         sellerId: listing.ownerId,
         amount: listing.price,
       });
-      const mine = messages.some((message) => message.buyerId === userId);
-      if (!mine) {
-        await sendMessage({
-          bookId: listing.id,
-          buyerId: userId,
-          senderName: buyerName,
-          body: `Hi ${seller}, I would like to buy "${title}" for ${formatPrice(price)}. Is it still available?`,
-        });
-      }
-      await refreshChat();
-    } catch (err) {
-      setChatError(err.message);
-    } finally {
-      setChatBusy(false);
-    }
-  }
-
-  async function handleSend(event) {
-    event.preventDefault();
-    const body = draft.trim();
-    if (!body) return;
-    const threadBuyerId = isOwner ? openThread : userId;
-    if (!threadBuyerId) return;
-
-    setChatBusy(true);
-    setChatError("");
-    try {
       await sendMessage({
         bookId: listing.id,
-        buyerId: threadBuyerId,
+        buyerId: userId,
         senderName: buyerName,
-        body,
-      });
-      setDraft("");
-      await refreshChat();
+        body: `Hi ${seller}, I would like to buy "${title}" for ${formatPrice(price)}. Is it still available?`,
+      }).catch(() => null);
+      onOpenChat();
     } catch (err) {
-      setChatError(err.message);
+      setTradeError(err.message);
     } finally {
-      setChatBusy(false);
-    }
-  }
-
-  const myMessages = messages.filter((message) => message.buyerId === userId);
-  const threads = [];
-  for (const message of messages) {
-    let thread = threads.find((item) => item.buyerId === message.buyerId);
-    if (!thread) {
-      thread = { buyerId: message.buyerId, name: message.senderName, last: message.body };
-      threads.push(thread);
-    }
-    thread.last = message.body;
-  }
-  const activeThread = isOwner ? openThread : userId;
-  const visibleMessages = messages.filter((message) => message.buyerId === activeThread);
-  const activePurchase = isOwner
-    ? purchases.find((item) => item.buyerId === activeThread)
-    : null;
-  const alreadyRequested = !isOwner && (purchases.some((item) => item.buyerId === userId) || myMessages.length > 0);
-
-  async function answerRequest(nextStatus) {
-    if (!activePurchase) return;
-    setChatBusy(true);
-    setChatError("");
-    try {
-      await setPurchaseStatus(activePurchase.id, nextStatus);
-      if (nextStatus === "accepted") await onStatusChange("reserved");
-      await refreshChat();
-    } catch (err) {
-      setChatError(err.message);
-    } finally {
-      setChatBusy(false);
+      setBuying(false);
     }
   }
 
@@ -253,7 +156,7 @@ export default function PriceCheckModal({
             <p className="details-price">{formatPrice(price)}</p>
             <p className="details-line">
               <span className="chip">{condition}</span>
-              <span className="chip">{listing.category}</span>
+              <span className="chip">{category}</span>
               <span className="details-muted">
                 {seller}
                 {location ? ` \u00B7 ${location}` : ""}
@@ -261,7 +164,7 @@ export default function PriceCheckModal({
             </p>
             <p className="details-muted">
               Listed {timeAgo(createdAt)} · {views} view{views === 1 ? "" : "s"}
-              {status !== "active" ? ` \u00B7 ${status}` : ""}
+              {status !== "active" ? ` · ${status}` : ""}
             </p>
             <button
               type="button"
@@ -280,94 +183,46 @@ export default function PriceCheckModal({
             <div className="trade-head">
               <h3>Buy this book</h3>
               <p className="trade-sub">
-                No payment is taken here. Sending a request starts a private chat with {seller},
-                who confirms the sale.
+                No payment is taken here. A request opens a private chat with {seller}, who confirms
+                the sale. Chats live in the messages screen, not on this ad.
               </p>
             </div>
 
             {!session ? (
-              <button type="button" className="btn-primary" onClick={onRequireSignIn}>
-                Sign in to buy or ask a question
-              </button>
+              <div className="trade-actions">
+                <button type="button" className="btn-primary" onClick={onRequireSignIn}>
+                  Sign in to buy or chat
+                </button>
+              </div>
             ) : (
-              <>
-                <div className="trade-actions">
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={handleBuy}
-                    disabled={chatBusy || alreadyRequested || status !== "active"}
-                  >
-                    {status === "sold"
-                      ? "Sold"
-                      : status === "reserved"
-                        ? "Reserved"
-                        : alreadyRequested
-                          ? "Request sent"
-                          : chatBusy
-                            ? "Sending request..."
-                            : `Buy for ${formatPrice(price)}`}
-                  </button>
-                  <span className="trade-hint">
-                    {status !== "active"
-                      ? "This copy is no longer available to buy."
-                      : alreadyRequested
-                        ? "Your request is in the chat below."
-                        : "Or ask the seller a question first."}
-                  </span>
-                </div>
+              <div className="trade-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleBuy}
+                  disabled={buying || status !== "active"}
+                >
+                  {status === "sold"
+                    ? "Sold"
+                    : status === "reserved"
+                      ? "Reserved"
+                      : buying
+                        ? "Sending request..."
+                        : `Buy for ${formatPrice(price)}`}
+                </button>
+                <button type="button" className="btn-ghost" onClick={onOpenChat}>
+                  Message seller
+                </button>
+              </div>
+            )}
 
-                {chatError && (
-                  <p className="auth-error" role="alert">
-                    {chatError}
-                  </p>
-                )}
-
-                <div className="chat-block">
-                  <p className="chat-title">
-                    {myMessages.length > 0 ? "Chat with the seller" : "Ask a question"}
-                  </p>
-                  <div className="chat-list" role="log" aria-live="polite">
-                    {myMessages.length === 0 && (
-                      <p className="chat-empty">
-                        No messages yet. Ask about condition, pickup or shipping.
-                      </p>
-                    )}
-                    {myMessages.map((message) => (
-                      <div
-                        key={message.id}
-                        className={
-                          message.senderId === userId
-                            ? "chat-bubble chat-mine"
-                            : "chat-bubble chat-theirs"
-                        }
-                      >
-                        <span className="chat-name">{message.senderName}</span>
-                        <span className="chat-body">{message.body}</span>
-                        <span className="chat-time">{timeAgo(message.createdAt)}</span>
-                      </div>
-                    ))}
-                    <div ref={chatEndRef} />
-                  </div>
-
-                  <form className="chat-form" onSubmit={handleSend}>
-                    <input
-                      value={draft}
-                      onChange={(event) => setDraft(event.target.value)}
-                      placeholder={`Message ${seller}`}
-                      maxLength={1000}
-                      aria-label="Message the seller"
-                    />
-                    <button
-                      type="submit"
-                      className="btn-primary btn-small"
-                      disabled={chatBusy || !draft.trim()}
-                    >
-                      Send
-                    </button>
-                  </form>
-                </div>
-              </>
+            {status !== "active" && (
+              <p className="trade-hint">This copy is no longer available to buy.</p>
+            )}
+            {tradeError && (
+              <p className="auth-error" role="alert">
+                {tradeError}
+              </p>
             )}
           </div>
         )}
@@ -375,11 +230,10 @@ export default function PriceCheckModal({
         {isOwner && (
           <div className="trade-panel">
             <div className="trade-head">
-              <h3>Enquiries</h3>
+              <h3>Manage this listing</h3>
               <p className="trade-sub">
-                {threads.length === 0
-                  ? "No one has asked about this copy yet."
-                  : `${threads.length} conversation${threads.length === 1 ? "" : "s"} about this copy.`}
+                Buyers see enquiries in their messages screen. You answer them there, and the ad
+                state follows.
               </p>
             </div>
 
@@ -410,103 +264,10 @@ export default function PriceCheckModal({
                   Reserve
                 </button>
               )}
+              <button type="button" className="btn-ghost btn-small" onClick={onOpenChat}>
+                Open chats
+              </button>
             </div>
-
-            {threads.length > 0 && (
-              <div className="thread-list">
-                {threads.map((thread) => {
-                  const purchase = purchases.find((item) => item.buyerId === thread.buyerId);
-                  return (
-                    <button
-                      key={thread.buyerId}
-                      type="button"
-                      className={
-                        openThread === thread.buyerId ? "thread-btn thread-active" : "thread-btn"
-                      }
-                      onClick={() => setOpenThread(thread.buyerId)}
-                    >
-                      <span className="thread-name">{thread.name}</span>
-                      <span className="thread-last">{thread.last}</span>
-                      {purchase && <span className="chip thread-status">{purchase.status}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {openThread && (
-              <div className="chat-block">
-                <div className="chat-list" role="log" aria-live="polite">
-                  {visibleMessages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={
-                        message.senderId === userId
-                          ? "chat-bubble chat-mine"
-                          : "chat-bubble chat-theirs"
-                      }
-                    >
-                      <span className="chat-name">{message.senderName}</span>
-                      <span className="chat-body">{message.body}</span>
-                      <span className="chat-time">{timeAgo(message.createdAt)}</span>
-                    </div>
-                  ))}
-                  <div ref={chatEndRef} />
-                </div>
-
-                {activePurchase && (
-                  <div className="owner-status">
-                    {activePurchase.status === "requested" ? (
-                      <>
-                        <button
-                          type="button"
-                          className="btn-primary btn-small"
-                          onClick={() => answerRequest("accepted")}
-                          disabled={chatBusy}
-                        >
-                          Accept request
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-ghost btn-small"
-                          onClick={() => answerRequest("declined")}
-                          disabled={chatBusy}
-                        >
-                          Decline
-                        </button>
-                      </>
-                    ) : (
-                      <span className="trade-hint">
-                        Request {activePurchase.status}. The book is marked {status}.
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <form className="chat-form" onSubmit={handleSend}>
-                  <input
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                    placeholder="Reply to the buyer"
-                    maxLength={1000}
-                    aria-label="Reply to the buyer"
-                  />
-                  <button
-                    type="submit"
-                    className="btn-primary btn-small"
-                    disabled={chatBusy || !draft.trim()}
-                  >
-                    Send
-                  </button>
-                </form>
-              </div>
-            )}
-
-            {chatError && (
-              <p className="auth-error" role="alert">
-                {chatError}
-              </p>
-            )}
           </div>
         )}
 

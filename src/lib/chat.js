@@ -27,6 +27,16 @@ export async function listMessages(bookId) {
   return (data ?? []).map(normalizeMessage);
 }
 
+export async function listAllMessages() {
+  const { data, error } = await backend()
+    .from("messages")
+    .select(MESSAGE_COLUMNS)
+    .order("created_at", { ascending: true });
+
+  if (error) throw new Error(describe(error));
+  return (data ?? []).map(normalizeMessage);
+}
+
 export async function sendMessage({ bookId, buyerId, senderName, body }) {
   const { data, error } = await backend()
     .from("messages")

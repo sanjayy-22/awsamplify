@@ -1,4 +1,4 @@
-import AccountMenu from "./AccountMenu.jsx";
+﻿import AccountMenu from "./AccountMenu.jsx";
 
 function BookMark() {
   return (
@@ -29,10 +29,13 @@ export default function Header({
   checkingSession,
   myCount,
   favouriteCount,
+  chatCount,
+  chatUnread,
   view,
   onShowBrowse,
   onShowMine,
   onShowFavourites,
+  onShowChats,
   onSignOut,
   onSignIn,
   onPost,
@@ -71,11 +74,30 @@ export default function Header({
           <span className="btn-sell-short">Sell</span>
         </button>
 
+        <button
+          type="button"
+          className="chat-btn"
+          onClick={onShowChats}
+          aria-label={chatUnread > 0 ? `Chats, ${chatUnread} unread` : "Chats"}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {chatUnread > 0 && <span className="chat-badge">{chatUnread}</span>}
+        </button>
+
         <AccountMenu
           session={session}
           checking={checkingSession}
           myCount={myCount}
           favouriteCount={favouriteCount}
+          chatCount={chatCount}
+          onShowChats={onShowChats}
           view={view}
           onShowBrowse={onShowBrowse}
           onShowMine={onShowMine}

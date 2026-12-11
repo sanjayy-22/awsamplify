@@ -4,8 +4,10 @@ import BookCard from "./components/BookCard.jsx";
 import PostBookModal from "./components/PostBookModal.jsx";
 import SignInModal from "./components/SignInModal.jsx";
 import PriceCheckModal from "./components/PriceCheckModal.jsx";
+import ChatsView from "./components/ChatsView.jsx";
 import { CATEGORIES } from "./data/seed.js";
 import { getSession, signOut } from "./lib/auth.js";
+import { listAllMessages } from "./lib/chat.js";
 import {
   createBook,
   deleteBook,
@@ -15,6 +17,16 @@ import {
   setBookStatus,
   setFavourite,
 } from "./lib/books.js";
+
+const SEEN_KEY = "bookbazaar.chatSeen.v1";
+
+function readSeen() {
+  try {
+    return JSON.parse(window.localStorage.getItem(SEEN_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
 
 export default function App() {
   const [session, setSession] = useState(undefined);
@@ -26,6 +38,8 @@ export default function App() {
   const [category, setCategory] = useState("All");
   const [view, setView] = useState("browse");
   const [favourites, setFavourites] = useState([]);
+  const [chatKey, setChatKey] = useState(null);
+  const [chatSummary, setChatSummary] = useState({ count: 0, unread: 0 });
   const [postOpen, setPostOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [signInOpen, setSignInOpen] = useState(false);
@@ -83,13 +97,52 @@ export default function App() {
     };
   }, [session]);
 
+  const userId = session?.user?.id;
+
+  useEffect(() => {
+    if (!userId) {
+      setChatSummary({ count: 0, unread: 0 });
+      return undefined;
+    }
+    let cancelled = false;
+
+    async function loadChats() {
+      try {
+        const rows = await listAllMessages();
+        const latest = new Map();
+        for (const message of rows) {
+          latest.set(`${message.bookId}:${message.buyerId}`, message);
+        }
+        const seen = readSeen();
+        let unread = 0;
+        for (const [key, message] of latest) {
+          if (
+            message.senderId !== userId &&
+            (!seen[key] || new Date(seen[key]) < new Date(message.createdAt))
+          ) {
+            unread += 1;
+          }
+        }
+        if (!cancelled) setChatSummary({ count: latest.size, unread });
+      } catch {
+        // a failed count must not break the page
+      }
+    }
+
+    loadChats();
+    const timer = window.setInterval(loadChats, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [userId, view]);
+
   useEffect(() => {
     if (!toast) return undefined;
     const timer = window.setTimeout(() => setToast(""), 3600);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const userId = session?.user?.id;
   const sellerName =
     session?.user?.name || session?.user?.email?.split("@")[0] || "Reader";
   const myCount = books.filter((book) => book.ownerId === userId).length;
@@ -156,6 +209,16 @@ export default function App() {
     setSelected(null);
     setSignInNote(note);
     setSignInOpen(true);
+  }
+
+  function showChats(key = null) {
+    if (!session) {
+      requireSignIn("Sign in to see your chats.");
+      return;
+    }
+    setSelected(null);
+    setChatKey(key);
+    setView("chats");
   }
 
   async function handleSignOut() {
@@ -246,26 +309,66 @@ export default function App() {
 
   const mineEmpty = view === "mine" && myCount === 0;
 
+  const header = (
+    <Header
+      query={query}
+      onQuery={setQuery}
+      session={session}
+      checkingSession={session === undefined}
+      myCount={myCount}
+      favouriteCount={favourites.length}
+      chatCount={chatSummary.count}
+      chatUnread={chatSummary.unread}
+      view={view}
+      onShowBrowse={() => setView("browse")}
+      onShowMine={() => setView("mine")}
+      onShowFavourites={() => setView("favourites")}
+      onShowChats={() => showChats()}
+      onSignOut={handleSignOut}
+      onSignIn={() => {
+        setSignInNote("");
+        setSignInOpen(true);
+      }}
+      onPost={startPost}
+    />
+  );
+
+  if (view === "chats") {
+    return (
+      <>
+        {header}
+        <main className="main main-chats">
+          <ChatsView
+            session={session}
+            books={books}
+            initialKey={chatKey}
+            onBack={() => {
+              setView("browse");
+              setChatKey(null);
+            }}
+            onOpenBook={(book) => {
+              if (book) handleOpen(book);
+            }}
+          />
+        </main>
+        <SignInModal
+          open={signInOpen}
+          onClose={closeSignIn}
+          onSignedIn={handleSignedIn}
+          note={signInNote}
+        />
+        {toast && (
+          <div className={toastKind === "error" ? "toast toast-error" : "toast"} role="status">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
-      <Header
-        query={query}
-        onQuery={setQuery}
-        session={session}
-        checkingSession={session === undefined}
-        myCount={myCount}
-        favouriteCount={favourites.length}
-        view={view}
-        onShowBrowse={() => setView("browse")}
-        onShowMine={() => setView("mine")}
-        onShowFavourites={() => setView("favourites")}
-        onSignOut={handleSignOut}
-        onSignIn={() => {
-          setSignInNote("");
-          setSignInOpen(true);
-        }}
-        onPost={startPost}
-      />
+      {header}
 
       <main className="main">
         {view === "browse" && (
@@ -414,6 +517,14 @@ export default function App() {
           isFavourite={favouriteSet.has(selected.id)}
           onToggleFavourite={handleToggleFavourite}
           onStatusChange={handleStatusChange}
+          onOpenChat={() => {
+            if (!session) {
+              requireSignIn("Sign in to message the seller.");
+              return;
+            }
+            const buyerId = selected.ownerId === userId ? null : userId;
+            showChats(buyerId ? `${selected.id}:${buyerId}` : null);
+          }}
           onRequireSignIn={() => requireSignIn("Sign in to buy a book or message the seller.")}
           onClose={() => setSelected(null)}
         />
