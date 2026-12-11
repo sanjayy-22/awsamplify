@@ -1,3 +1,5 @@
+import { splitDataUrl } from "./images.js";
+
 const KEY_STORAGE = "bookbazaar.geminiKey.v1";
 const MODEL = "gemini-2.5-flash";
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
@@ -8,6 +10,8 @@ const VERDICTS = {
   "A little high": "warn",
   Overpriced: "bad",
 };
+
+export const BOOK_CONDITIONS = ["Like new", "Good", "Well read"];
 
 export function loadGeminiKey() {
   try {
@@ -43,6 +47,74 @@ function describeStatus(status, body) {
   return `Gemini answered HTTP ${status}${body ? `: ${body.slice(0, 120)}` : ""}`;
 }
 
+async function callGemini({ key, parts, maxOutputTokens }) {
+  const response = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": key,
+    },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(describeStatus(response.status, body));
+  }
+
+  const data = await response.json();
+  const text = (data?.candidates?.[0]?.content?.parts ?? [])
+    .map((part) => part.text ?? "")
+    .join("")
+    .trim();
+
+  if (!text) throw new Error("Gemini returned an empty answer. Try again.");
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("Gemini's answer was not valid JSON. Try again.");
+  }
+}
+
+/**
+ * Reads the condition of the actual copy from its photo. Returns one of the
+ * three condition labels BookBazaar uses, plus the visible evidence.
+ */
+export async function assessConditionWithGemini({ key, photo }) {
+  const { mimeType, data } = splitDataUrl(photo);
+
+  const parsed = await callGemini({
+    key,
+    maxOutputTokens: 200,
+    parts: [
+      {
+        text: [
+          "You are inspecting a photo of a used book for an Indian resale marketplace.",
+          "Judge only what is visible: cover shine, creases, edge and corner wear, spine condition, staining, annotations or highlighting.",
+          "Answer with JSON only, no markdown:",
+          '{"condition": "Like new" | "Good" | "Well read", "notes": "one short sentence naming the visible evidence"}',
+          "Use 'Like new' only when the copy looks unread. Use 'Well read' for obvious creasing, tanning or worn edges.",
+        ].join("\n"),
+      },
+      { inlineData: { mimeType, data } },
+    ],
+  });
+
+  const condition = BOOK_CONDITIONS.includes(parsed.condition) ? parsed.condition : "Good";
+  return {
+    condition,
+    notes: String(parsed.notes ?? "").slice(0, 240),
+  };
+}
+
 /**
  * Asks Gemini, with the visitor's own key, for a fair-price judgement over the
  * listings already on the page. The key never leaves the browser except to Google.
@@ -56,6 +128,7 @@ export async function recommendWithGemini({ key, listing, listings }) {
   const prompt = [
     "You are pricing second-hand books for an Indian resale marketplace. Prices are in INR.",
     "Judge whether the asking price is fair, using the comparable listings as evidence.",
+    listing.photo ? "The attached photo shows the actual copy being sold; use it to judge condition." : "",
     "",
     `Book: ${listing.title} by ${listing.author}`,
     `Condition: ${listing.condition}`,
@@ -75,41 +148,13 @@ export async function recommendWithGemini({ key, listing, listings }) {
     .filter(Boolean)
     .join("\n");
 
-  const response = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": key,
-    },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 400,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  if (!response.ok) {
-    const body = await response.text().catch(() => "");
-    throw new Error(describeStatus(response.status, body));
+  const parts = [{ text: prompt }];
+  if (listing.photo) {
+    const { mimeType, data } = splitDataUrl(listing.photo);
+    parts.push({ inlineData: { mimeType, data } });
   }
 
-  const data = await response.json();
-  const text = (data?.candidates?.[0]?.content?.parts ?? [])
-    .map((part) => part.text ?? "")
-    .join("")
-    .trim();
-
-  if (!text) throw new Error("Gemini returned an empty answer. Try again.");
-
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error("Gemini's answer was not valid JSON. Try again.");
-  }
+  const parsed = await callGemini({ key, parts, maxOutputTokens: 400 });
 
   const low = Math.round(Number(parsed.low));
   const fair = Math.round(Number(parsed.fair));
@@ -135,5 +180,6 @@ export async function recommendWithGemini({ key, listing, listings }) {
     verdict,
     tone: VERDICTS[verdict],
     reason: String(parsed.reason ?? "").slice(0, 400),
+    sawPhoto: Boolean(listing.photo),
   };
 }

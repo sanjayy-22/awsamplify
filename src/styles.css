@@ -402,6 +402,23 @@ a {
   pointer-events: none;
 }
 
+.cover-with-photo {
+  padding: 0;
+}
+
+.cover-with-photo::after {
+  inset: 6px;
+}
+
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
 .cover-inner {
   position: relative;
   z-index: 1;
@@ -999,6 +1016,141 @@ a {
 .ai-source {
   margin: 8px 0 0;
   font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---------- Photo upload ---------- */
+
+.details-cover-filled {
+  padding: 0;
+}
+
+.details-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-field {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fdfbf7;
+}
+
+.photo-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.photo-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.photo-required {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.photo-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.photo-thumb {
+  width: 64px;
+  height: 84px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.photo-thumb-filled {
+  border-style: solid;
+  padding: 0;
+}
+
+.photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-actions {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.photo-input {
+  display: none;
+}
+
+.photo-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.photo-remove {
+  color: var(--error);
+  font-size: 12px;
+}
+
+.photo-ai {
+  font-size: 12px;
+}
+
+.photo-key {
+  display: flex;
+  gap: 8px;
+}
+
+.photo-key input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.photo-key input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(31, 78, 74, 0.15);
+}
+
+.ai-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--primary);
+}
+
+.photo-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
   color: var(--muted);
 }
 

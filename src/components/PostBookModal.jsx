@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { CONDITIONS } from "../data/seed.js";
+import { fileToPhotoDataUrl, isImageFile } from "../lib/images.js";
+import {
+  assessConditionWithGemini,
+  loadGeminiKey,
+  saveGeminiKey,
+} from "../lib/gemini.js";
 
 const EMPTY = {
   title: "",
@@ -32,18 +38,33 @@ function validate(form) {
 
 export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
   const [form, setForm] = useState(EMPTY);
+  const [photo, setPhoto] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [aiNotes, setAiNotes] = useState("");
+  const [key, setKey] = useState(() => loadGeminiKey());
+  const [keyDraft, setKeyDraft] = useState("");
+  const [showKeyField, setShowKeyField] = useState(false);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const titleRef = useRef(null);
+  const fileRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
 
     setForm(EMPTY);
+    setPhoto("");
+    setPhotoError("");
+    setAiNotes("");
     setErrors({});
     setFormError("");
     setBusy(false);
+    setPhotoBusy(false);
+    setKey(loadGeminiKey());
+    setKeyDraft("");
+    setShowKeyField(false);
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -71,6 +92,53 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
     };
   }
 
+  async function handleFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setPhotoError("");
+    setAiNotes("");
+    if (!isImageFile(file)) {
+      setPhotoError("Choose a JPG, PNG or WebP photo.");
+      return;
+    }
+
+    setPhotoBusy(true);
+    try {
+      setPhoto(await fileToPhotoDataUrl(file));
+    } catch (err) {
+      setPhotoError(err.message || "Could not process that photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function readCondition() {
+    if (!photo || !key) return;
+    setPhotoBusy(true);
+    setPhotoError("");
+    try {
+      const result = await assessConditionWithGemini({ key, photo });
+      setForm((prev) => ({ ...prev, condition: result.condition }));
+      setAiNotes(result.notes ? `Gemini saw: ${result.notes}` : "Gemini set the condition.");
+    } catch (err) {
+      setPhotoError(err.message || "Gemini could not read the photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  function handleSaveKey(event) {
+    event.preventDefault();
+    const clean = keyDraft.trim();
+    if (!clean) return;
+    saveGeminiKey(clean);
+    setKey(clean);
+    setShowKeyField(false);
+    setKeyDraft("");
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     const found = validate(form);
@@ -91,6 +159,7 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
         condition: form.condition,
         location: form.location.trim(),
         description: form.description.trim(),
+        photo,
       });
       onClose();
     } catch (err) {
@@ -126,6 +195,115 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
         </div>
 
         <form className="modal-form" onSubmit={handleSubmit} noValidate>
+          <div className="photo-field">
+            <div className="photo-head">
+              <span className="photo-label">Photo of your copy</span>
+              <span className="photo-required">Recommended</span>
+            </div>
+
+            <div className="photo-row">
+              <div className={photo ? "photo-thumb photo-thumb-filled" : "photo-thumb"}>
+                {photo ? (
+                  <img src={photo} alt="Your book" />
+                ) : (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" rx="2" stroke="#6B645C" strokeWidth="1.6" />
+                    <circle cx="8.5" cy="10" r="1.5" fill="#6B645C" />
+                    <path d="m4 17 5-4 3 2 4-3 4 4" stroke="#6B645C" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                )}
+              </div>
+
+              <div className="photo-actions">
+                <input
+                  ref={fileRef}
+                  id="field-photo"
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFile}
+                  className="photo-input"
+                />
+                <div className="photo-buttons">
+                  <button
+                    type="button"
+                    className="btn-ghost btn-small"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={photoBusy}
+                  >
+                    {photoBusy ? "Working..." : photo ? "Replace photo" : "Choose photo"}
+                  </button>
+                  {photo && (
+                    <button
+                      type="button"
+                      className="link-btn photo-remove"
+                      onClick={() => {
+                        setPhoto("");
+                        setAiNotes("");
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+
+                {photo && (
+                  <div className="photo-ai">
+                    {key ? (
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={readCondition}
+                        disabled={photoBusy}
+                      >
+                        AI: read the condition from this photo
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => setShowKeyField((value) => !value)}
+                      >
+                        Add a Gemini key to let AI read the condition
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {showKeyField && !key && (
+              <div className="photo-key">
+                <input
+                  type="password"
+                  value={keyDraft}
+                  onChange={(event) => setKeyDraft(event.target.value)}
+                  placeholder="AIza... (stored in this browser only)"
+                  autoComplete="off"
+                  aria-label="Gemini API key"
+                />
+                <button
+                  type="button"
+                  className="btn-ghost btn-small"
+                  onClick={handleSaveKey}
+                  disabled={!keyDraft.trim()}
+                >
+                  Save key
+                </button>
+              </div>
+            )}
+
+            {aiNotes && <p className="ai-note">{aiNotes}</p>}
+            {photoError && (
+              <p className="error-text" role="alert">
+                {photoError}
+              </p>
+            )}
+            <p className="photo-hint">
+              Shown to buyers. The photo is stored with the listing and sent to Google only when
+              you ask AI to read it.
+            </p>
+          </div>
+
           <div className={errors.title ? "field field-error" : "field"}>
             <label htmlFor="field-title">Book title</label>
             <input

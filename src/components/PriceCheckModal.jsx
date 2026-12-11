@@ -96,8 +96,16 @@ export default function PriceCheckModal({ listing, listings, onClose }) {
         </div>
 
         <div className="details-top">
-          <div className="details-cover" style={coverStyle(title)} aria-hidden="true">
-            <span className="details-cover-title">{title}</span>
+          <div
+            className={listing.photo ? "details-cover details-cover-filled" : "details-cover"}
+            style={listing.photo ? undefined : coverStyle(title)}
+            aria-hidden="true"
+          >
+            {listing.photo ? (
+              <img src={listing.photo} alt="" className="details-cover-img" />
+            ) : (
+              <span className="details-cover-title">{title}</span>
+            )}
           </div>
           <div className="details-facts">
             <p className="details-price">{formatPrice(price)}</p>
@@ -203,7 +211,9 @@ export default function PriceCheckModal({ listing, listings, onClose }) {
               )}
               <p className="ai-source">
                 {result.source === "gemini"
-                  ? "From Gemini, using your own API key"
+                  ? result.sawPhoto
+                    ? "From Gemini, using your own API key and the listing photo"
+                    : "From Gemini, using your own API key"
                   : "Local estimate from comparable listings, no model involved"}
               </p>
             </div>

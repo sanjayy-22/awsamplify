@@ -1,7 +1,7 @@
-import { backend } from "./backend.js";
+﻿import { backend } from "./backend.js";
 
 const COLUMNS =
-  "id, owner_id, seller_name, title, author, price, condition, location, description, created_at";
+  "id, owner_id, seller_name, title, author, price, condition, location, description, photo, created_at";
 
 function normalize(row) {
   return {
@@ -14,6 +14,7 @@ function normalize(row) {
     condition: row.condition,
     location: row.location || "",
     description: row.description || "",
+    photo: row.photo || "",
     createdAt: row.created_at,
   };
 }
@@ -39,6 +40,7 @@ export async function createBook(fields, sellerName) {
       condition: fields.condition,
       location: fields.location || null,
       description: fields.description || null,
+      photo: fields.photo || null,
     })
     .select(COLUMNS)
     .single();

@@ -5,14 +5,26 @@ export default function BookCard({ listing, canManage, onRemove, onOpen }) {
 
   return (
     <article className="card">
-      <div className="cover" style={coverStyle(title)}>
+      <div
+        className={listing.photo ? "cover cover-with-photo" : "cover"}
+        style={listing.photo ? undefined : coverStyle(title)}
+      >
         <span className={canManage ? "badge badge-mine" : "badge"}>
           {canManage ? "Yours" : "Listed"}
         </span>
-        <div className="cover-inner">
-          <h3 className="cover-title">{title}</h3>
-          <p className="cover-author">{author}</p>
-        </div>
+        {listing.photo ? (
+          <img
+            className="cover-img"
+            src={listing.photo}
+            alt={`${title} by ${author}`}
+            loading="lazy"
+          />
+        ) : (
+          <div className="cover-inner">
+            <h3 className="cover-title">{title}</h3>
+            <p className="cover-author">{author}</p>
+          </div>
+        )}
       </div>
 
       <div className="card-body">
