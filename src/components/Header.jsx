@@ -96,8 +96,6 @@ export default function Header({
           checking={checkingSession}
           myCount={myCount}
           favouriteCount={favouriteCount}
-          chatCount={chatCount}
-          onShowChats={onShowChats}
           view={view}
           onShowBrowse={onShowBrowse}
           onShowMine={onShowMine}

@@ -19,12 +19,10 @@ export default function AccountMenu({
   checking,
   myCount,
   favouriteCount,
-  chatCount,
   view,
   onShowBrowse,
   onShowMine,
   onShowFavourites,
-  onShowChats,
   onSignOut,
   onSignIn,
 }) {
@@ -123,25 +121,6 @@ export default function AccountMenu({
             }}
           >
             {view === "mine" ? "\u2713 " : ""}My listings ({myCount})
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="pop-item"
-            onClick={() => {
-              onShowChats();
-              setOpen(false);
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ marginRight: 8, verticalAlign: "-2px" }}>
-              <path
-                d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.5A8 8 0 1 1 21 12z"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Chats ({chatCount})
           </button>
           <button
             type="button"
