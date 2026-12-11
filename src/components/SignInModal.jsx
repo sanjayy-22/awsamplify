@@ -13,6 +13,7 @@ export default function SignInModal({ open, onClose, onSignedIn, note }) {
   useEffect(() => {
     if (!open) return undefined;
 
+    setMode("signin");
     setError("");
     setBusy(false);
 

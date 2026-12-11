@@ -45,7 +45,15 @@ export async function listPurchases(bookId) {
     .eq("book_id", bookId);
 
   if (error) throw new Error(describe(error));
-  return data ?? [];
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    bookId: row.book_id,
+    buyerId: row.buyer_id,
+    sellerId: row.seller_id,
+    amount: Number(row.amount),
+    status: row.status,
+    createdAt: row.created_at,
+  }));
 }
 
 export async function requestPurchase({ bookId, sellerId, amount }) {

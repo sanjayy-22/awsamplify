@@ -127,6 +127,29 @@ The God of Small Things, Like new, asking INR 320
   source:  From Gemini, using your own API key and the listing photo
 ```
 
+## Buy requests and private chat
+
+Every listing that is not yours offers **Buy** inside its sheet. Buying does not take payment - it:
+
+1. inserts a row in `purchases` (book, buyer, seller, amount, status `requested`), and
+2. sends the first message in a private thread, e.g. *"Hi Meera, I would like to buy ... for ₹320. Is it still available?"*
+
+Chat is one thread per **(book, buyer)**. A message row carries `book_id`, `buyer_id`, `sender_id`, `sender_name` and `body`, and row level security decides who can touch it:
+
+```sql
+-- read: the buyer of this thread, or the owner of this book
+using ((select auth.uid()) = buyer_id
+  or exists (select 1 from public.books b
+             where b.id = book_id and b.owner_id = (select auth.uid())));
+
+-- write: you are the sender, and you are either the buyer or the book's owner
+with check ((select auth.uid()) = sender_id and (...));
+```
+
+So a buyer cannot read another buyer's thread, a stranger can read neither, and a seller only reaches threads on their own books. The seller's sheet lists every enquiry on that copy with the purchase status; the buyer sees only theirs. Replies arrive by polling every 5 seconds while the sheet is open, since Amplify Gen 3 has no websocket support.
+
+Verified with two real accounts (`meera@...` selling, `arun@...` buying): the buyer sent a request, the seller saw it under **Enquiries**, replied, and the buyer saw the reply in the same thread.
+
 ## Photos and condition read from the picture
 
 Sellers attach a photo of the copy they are selling. The browser resizes it to 560 px and re-encodes it as JPEG (`src/lib/images.js`), typically 15-60 KB, and the data URL is stored in `books.photo` (capped at 400 KB by a check constraint). Cards and the detail sheet render it instead of the generated cover.
