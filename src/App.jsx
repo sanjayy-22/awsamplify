@@ -208,7 +208,7 @@ export default function App() {
   }
 
   async function handleOpen(listing) {
-    setSelected(listing);
+    setSelected({ ...listing, views: listing.views + 1 });
     recordView(listing.id);
     setBooks((prev) =>
       prev.map((book) => (book.id === listing.id ? { ...book, views: book.views + 1 } : book)),

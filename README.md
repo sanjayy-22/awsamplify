@@ -8,14 +8,16 @@ Built for the [Amplify Your Ideas](https://builder.aws.com/build/hackathons/f699
 
 ## What it does
 
-- Search public listings by title, author, seller or description
-- Browse book cards with condition, seller, location and how long ago it was listed
-- Sort by newest or by price
+- Search public listings by title, author, seller or description, filter by category, and sort by newest or price
+- Browse cards with condition, seller, location, posting age, **view count** and **sold/reserved badges**
+- Save ads to **Favourites**, private to your account
 - Create an account and sign in with email and password (Amazon Cognito)
-- Post a book: title, author, price, condition, location, a short description **and a photo of the actual copy**, with inline validation
+- Post a book: title, author, price, category, condition, location, a short description **and a photo of the actual copy**, with inline validation
 - Ask Gemini to read the **condition from the photo** ("creasing on the top corner, spine intact") and set the condition field
 - Open any listing and ask **"Is this a fair price?"** - a verdict (Bargain / Fair / A little high / Overpriced) with a suggested range, computed from comparable listings and adjusted for condition
-- Remove a listing you posted; the database refuses edits to anyone else's
+- **Buy** a book by sending a request, then negotiate in a private chat with the seller
+- Sellers manage their own ads: mark **reserved**, **sold** or **available**, and see every enquiry with its request status
+- Sold ads leave the browse grid but stay in "My listings"; removing one is refused by the database for anyone but its owner
 - Listings are shared: every visitor sees the same table, not a copy in their browser
 
 ## Stack
@@ -126,6 +128,21 @@ The God of Small Things, Like new, asking INR 320
            shelf wear is fair and well-supported by market comparables.
   source:  From Gemini, using your own API key and the listing photo
 ```
+
+## OLX-style mechanics
+
+A listing moves through `active -> reserved -> sold`. Browse shows active and reserved ads (reserved carries an amber badge); sold ads leave the grid, keep their photo, and stay visible under **My listings** with a grey badge and a struck-through price. The seller flips the state from the listing sheet - **Reserve**, **Mark as sold**, **Mark as available** - and accepting a buy request moves the book to `reserved` in the same step.
+
+| Mechanism | Where it lives |
+|---|---|
+| Categories (Fiction, Non-fiction, Academic, Comics, Children) | `books.category`, chips above the grid |
+| Saved ads | `favourites (book_id, user_id)`, RLS: you can only see and write your own rows |
+| View counts | `record_view(bigint)`, a `security definer` function granted to anon - it bumps `views` without letting a visitor write to another seller's row |
+| Sold/reserved | `books.status`, `books.sold_at` |
+| Buy request | `purchases`, status `requested -> accepted / declined` |
+| Private chat | `messages`, one thread per (book, buyer) |
+
+**What is still not OLX:** no payments or escrow (OLX does not take payment either - money moves off-platform), no ad promotion/bumping, no report-ad moderation queue, no seller ratings, and no location-radius search (there is a location text field and a category filter, not geo). Photos are stored in Postgres as data URLs rather than S3, so a large catalogue would need the S3 upgrade first.
 
 ## Buy requests and private chat
 

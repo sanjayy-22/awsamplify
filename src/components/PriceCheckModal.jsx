@@ -260,7 +260,7 @@ export default function PriceCheckModal({
               </span>
             </p>
             <p className="details-muted">
-              Listed {timeAgo(createdAt)} \u00B7 {views} view{views === 1 ? "" : "s"}
+              Listed {timeAgo(createdAt)} · {views} view{views === 1 ? "" : "s"}
               {status !== "active" ? ` \u00B7 ${status}` : ""}
             </p>
             <button
