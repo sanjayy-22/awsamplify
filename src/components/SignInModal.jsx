@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { authErrorMessage, signInWithEmail, signUpWithEmail } from "../lib/auth.js";
 
 export default function SignInModal({ open, onClose, onSignedIn, note }) {
@@ -9,6 +9,11 @@ export default function SignInModal({ open, onClose, onSignedIn, note }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const emailRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -22,7 +27,7 @@ export default function SignInModal({ open, onClose, onSignedIn, note }) {
     const timer = window.setTimeout(() => emailRef.current?.focus(), 40);
 
     function onKeyDown(event) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
     }
     document.addEventListener("keydown", onKeyDown);
 
@@ -31,7 +36,7 @@ export default function SignInModal({ open, onClose, onSignedIn, note }) {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

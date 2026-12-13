@@ -51,6 +51,11 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
   const [busy, setBusy] = useState(false);
   const titleRef = useRef(null);
   const fileRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -72,7 +77,7 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
     const timer = window.setTimeout(() => titleRef.current?.focus(), 40);
 
     function onKeyDown(event) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current();
     }
     document.addEventListener("keydown", onKeyDown);
 
@@ -81,7 +86,7 @@ export default function PostBookModal({ open, onClose, onSubmit, sellerName }) {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -123,7 +123,13 @@ export default function App() {
             unread += 1;
           }
         }
-        if (!cancelled) setChatSummary({ count: latest.size, unread });
+        if (!cancelled) {
+          setChatSummary((prev) =>
+            prev.count === latest.size && prev.unread === unread
+              ? prev
+              : { count: latest.size, unread },
+          );
+        }
       } catch {
         // a failed count must not break the page
       }
