@@ -1541,6 +1541,21 @@ a {
   color: var(--primary);
 }
 
+.chat-map {
+  display: block;
+  margin: 4px 0 2px;
+}
+
+.chat-map iframe {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  height: 132px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f2eee6;
+}
+
 /* ---------- Photo upload ---------- */
 
 .details-cover-filled {

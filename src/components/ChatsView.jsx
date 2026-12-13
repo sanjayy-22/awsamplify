@@ -56,6 +56,14 @@ function LocationBubble({ message, mine, onStop }) {
       <span className="chat-live-meta">
         {live ? `Updating while shared \u00B7 ${minutes} min left` : "Location sharing ended"}
       </span>
+      <span className="chat-map">
+        <iframe
+          title="Location on Google Maps"
+          src={`https://maps.google.com/maps?q=${message.lat},${message.lng}&z=15&output=embed`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+      </span>
       <span className="chat-location-actions">
         <a
           className="chat-map-link"
